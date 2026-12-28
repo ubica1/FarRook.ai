@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "farrook"
+version = "0.1.0"
+description = "Autonomous chess agent that plays human-like moves at a chosen rating, accuracy and style."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "dj doctor" }]
+keywords = ["chess", "maia", "stockfish", "lichess-bot", "computer-vision"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Programming Language :: Python :: 3",
+  "Topic :: Games/Entertainment :: Board Games",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/ubica1/FarRook.ai"
+Changelog = "https://github.com/ubica1/FarRook.ai/blob/main/CHANGELOG.md"
+
+[project.scripts]
+farrook = "farrook.cli:main"
+
+[dependency-groups]
+dev = ["mypy>=1.15", "pre-commit>=4", "pytest>=8", "ruff>=0.11"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/farrook"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "PT", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
