@@ -6,10 +6,11 @@ FarRook.ai is licensed under **AGPL-3.0-or-later**.
 
 | Component | License | How it is used |
 | --- | --- | --- |
-| [Maia-3](https://github.com/CSSLab/maia3) code | AGPL-3.0 | Planned: imported into the FarRook process |
-| Maia-3 weights | No separate license; the model card refers to the repository | Planned: downloaded by the user, never redistributed here |
-| [python-chess](https://github.com/niklasf/python-chess) | GPL-3.0-or-later | Planned: imported into the FarRook process |
-| [Stockfish](https://github.com/official-stockfish/Stockfish) | GPL-3.0 | Planned: separate program driven over UCI, never redistributed here |
+| [Maia-3](https://github.com/CSSLab/maia3) code | AGPL-3.0 | Imported into the FarRook process |
+| Maia-3 weights | No separate license; the model card refers to the repository | Downloaded by the user, never redistributed here |
+| [python-chess](https://github.com/niklasf/python-chess) | GPL-3.0-or-later | Imported into the FarRook process |
+| [Stockfish](https://github.com/official-stockfish/Stockfish) | GPL-3.0 | Separate program driven over UCI, never redistributed here |
+| [PyTorch](https://github.com/pytorch/pytorch), [NumPy](https://github.com/numpy/numpy), [truststore](https://github.com/sethmlarson/truststore) | Permissive (see each project) | Imported libraries |
 | [Lichess database](https://database.lichess.org/) | CC0 | Planned: evaluation and calibration data |
 
 ## What this means

@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Maia-3 wrapper that returns the probability of every legal move.
+- Stockfish evaluator with a fixed node budget and automatic restarts.
+- Game tracking from piece placements, which never guesses.
+- `farrook selfplay`: parallel self-play with PGN and CSV logs.
+- Download script for Stockfish and Maia-3 weights with checksum verification.
+- CI job that runs the tests against the real engines.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
