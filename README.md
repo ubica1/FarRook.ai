@@ -9,8 +9,8 @@ FarRook.ai is an autonomous chess agent in development. The goal: it looks at a 
 the position, picks a human-like move for a chosen rating, accuracy and style, plays it and checks
 the result.
 
-> **Status: pre-alpha.** The repository contains the project skeleton and the design. The agent
-> cannot play yet.
+> **Status: pre-alpha.** The agent can play against itself at a chosen rating. Accuracy and style
+> control, board recognition and Lichess play are not ready yet.
 
 ## Quick start
 
@@ -20,16 +20,32 @@ You need [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer.
 git clone https://github.com/ubica1/FarRook.ai.git
 cd FarRook.ai
 uv sync
-uv run farrook --version
-uv run pytest
+uv run python scripts/download_engines.py   # Stockfish and Maia-3 5M, about 100 MB
+uv run farrook selfplay --games 4
 ```
 
-There are no settings yet. `.env.example` shows the variable the Lichess bot will need.
+The download script supports macOS and Linux. Games are saved to `runs/` as PGN, and every considered
+move with its probability and cost as CSV.
+
+## Settings
+
+| Option of `farrook selfplay` | Default | Meaning |
+| --- | --- | --- |
+| `--games` | 10 | Number of games |
+| `--elo-a`, `--elo-b` | 1500 | Ratings of the two agents, 600-2600 recommended |
+| `--model` | `maia3-5m` | `maia3-5m` or `maia3-23m` (needs `download_engines.py --models maia3-23m`) |
+| `--nodes` | 100000 | Stockfish nodes per search; 0 turns the evaluation off |
+| `--seed` | 1 | Same seed, same games |
+| `--workers` | 4 | Parallel processes |
+| `--out` | `runs/selfplay-<time>` | New folder for the results |
+
+`FARROOK_STOCKFISH` can point to another Stockfish binary, and `FARROOK_HOME` to the folder with
+`engines/` and `models/`. `.env.example` shows the variable the Lichess bot will need.
 
 ## How it is designed
 
 ```mermaid
-flowchart LR
+flowchart TB
     A[Board] -- screenshot --> V[Vision]
     V --> S[Game state]
     S --> M[Maia-3: human move probabilities]
@@ -44,7 +60,7 @@ Details are in [docs/architecture.md](docs/architecture.md).
 ## Roadmap
 
 - [x] Stage 0: plan, repository, CI
-- [ ] Stage 1: engines, game state, self-play
+- [x] Stage 1: engines, game state, self-play
 - [ ] Stage 2: rating, accuracy and style control, move timing
 - [ ] Stage 3: board recognition
 - [ ] Stage 4: local web board and the full loop
@@ -53,8 +69,9 @@ Details are in [docs/architecture.md](docs/architecture.md).
 
 ## Limitations
 
-- Ratings will follow the Lichess blitz scale used by Maia-3, not FIDE.
-- The planned rating range is 600-2600, where Maia-3 has training data.
+- Ratings follow the Lichess blitz scale used by Maia-3, not FIDE.
+- Maia-3 has solid training data for ratings 600-2600; outside this range the program warns you.
+- Stockfish only measures the cost of moves for now; it does not influence the choice.
 
 ## Fair play
 
