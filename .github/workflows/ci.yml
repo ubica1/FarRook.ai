@@ -38,6 +38,27 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest
 
+  engines:
+    name: Engine tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            engines
+            models
+          key: engines-${{ runner.os }}-${{ hashFiles('scripts/download_engines.py') }}
+      - run: uv sync --locked
+      - run: uv run python scripts/download_engines.py
+      - run: uv run pytest -m engines
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
