@@ -1,0 +1,34 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Downloaded or generated: never published
+/models/
+/engines/
+/data/
+/runs/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.zst
+*.log
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
