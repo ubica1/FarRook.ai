@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
 ### Added
 
 - Maia-3 wrapper that returns the probability of every legal move.
@@ -27,5 +29,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - License changed from MIT to AGPL-3.0-or-later for compatibility with Maia-3 and python-chess.
 
-[Unreleased]: https://github.com/ubica1/FarRook.ai/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ubica1/FarRook.ai/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ubica1/FarRook.ai/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ubica1/FarRook.ai/releases/tag/v0.1.0
