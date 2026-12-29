@@ -4,7 +4,7 @@ import csv
 import multiprocessing
 import random
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,7 +13,8 @@ import chess.pgn
 
 from farrook.adapters import BoardAdapter, SelfPlayAdapter, SelfPlayTable
 from farrook.engine import MaiaModel, StockfishEvaluator
-from farrook.policy import Decision, MaiaPlayer, Player
+from farrook.evaluation.analysis import deep_accuracy
+from farrook.policy import AgentSettings, Decision, Player, build_player
 from farrook.state import GameTracker, Observation, StateSyncError, Synchronizer
 
 # Common openings, so that games differ even at low temperature. Each is played with both colours.
@@ -54,12 +55,16 @@ class SelfPlayConfig:
     """Settings of a batch. Side A plays White in even games and Black in odd ones."""
 
     games: int = 100
-    elo_a: int = 1500
-    elo_b: int = 1500
+    side_a: AgentSettings = field(default_factory=AgentSettings)
+    side_b: AgentSettings = field(default_factory=AgentSettings)
     model: str = "maia3-5m"
     nodes: int = 100_000
     seed: int = 1
     workers: int = 4
+    # Overrides the accuracy calibration of both sides; used to create that calibration.
+    beta: float | None = None
+    # Measure the accuracy of both sides with a separate, deeper analysis after each game.
+    measure_accuracy: bool = False
 
 
 @dataclass
@@ -73,6 +78,8 @@ class GameRecord:
     plies: int
     rows: list[dict[str, object]]
     engine_restarts: int = 0
+    accuracy_a: float | None = None
+    accuracy_b: float | None = None
 
 
 @dataclass
@@ -84,6 +91,8 @@ class Summary:
     engine_restarts: int = 0
     results: Counter[str] = field(default_factory=Counter)
     terminations: Counter[str] = field(default_factory=Counter)
+    accuracy_a: list[float] = field(default_factory=list)
+    accuracy_b: list[float] = field(default_factory=list)
 
 
 class Seat:
@@ -123,15 +132,20 @@ def play_game(
     """Play one game. The result depends only on the index and the configuration."""
     rng = random.Random(f"{config.seed}:{index}")
     start = opening_board(OPENINGS[index // 2 % len(OPENINGS)])
-    white, black = config.elo_a, config.elo_b
-    if index % 2:
-        white, black = black, white
-    elos = {chess.WHITE: white, chess.BLACK: black}
+    color_a = chess.WHITE if index % 2 == 0 else chess.BLACK
+    settings = {color_a: config.side_a, not color_a: config.side_b}
     table = SelfPlayTable(start)
     seats = {
         color: Seat(
             SelfPlayAdapter(table, color),
-            MaiaPlayer(model, elo=elos[color], oppo_elo=elos[not color], rng=rng, judge=judge),
+            build_player(
+                settings[color],
+                model=model,
+                judge=judge,
+                oppo_elo=settings[not color].elo,
+                rng=rng,
+                beta=config.beta,
+            ),
             start,
         )
         for color in chess.COLORS
@@ -147,10 +161,12 @@ def play_game(
                     "game": index,
                     "ply": before.ply() + 1,
                     "side": chess.COLOR_NAMES[color],
-                    "elo": elos[color],
+                    "elo": settings[color].elo,
                     "move": candidate.move.uci(),
                     "probability": f"{candidate.probability:.5f}",
                     "loss": "" if candidate.loss is None else f"{candidate.loss:.3f}",
+                    "style": "" if candidate.style is None else f"{candidate.style:.3f}",
+                    "weight": f"{candidate.weight:.5f}",
                     "chosen": int(candidate.move == decision.move),
                     "seconds": f"{decision.seconds:.3f}",
                 }
@@ -160,10 +176,16 @@ def play_game(
     game.headers["Event"] = "FarRook self-play"
     game.headers["Site"] = "local"
     game.headers["Round"] = str(index + 1)
-    game.headers["White"] = f"FarRook {config.model} ({white})"
-    game.headers["Black"] = f"FarRook {config.model} ({black})"
+    game.headers["White"] = _name(settings[chess.WHITE], config.model)
+    game.headers["Black"] = _name(settings[chess.BLACK], config.model)
     game.headers["Result"] = outcome.result()
     game.headers["Termination"] = termination
+    accuracy = (
+        deep_accuracy(table.board, skip=len(start.move_stack)) if config.measure_accuracy else None
+    )
+    if accuracy:
+        game.headers["WhiteAccuracy"] = f"{accuracy[chess.WHITE]:.1f}"
+        game.headers["BlackAccuracy"] = f"{accuracy[chess.BLACK]:.1f}"
     return GameRecord(
         index=index,
         pgn=str(game),
@@ -172,34 +194,54 @@ def play_game(
         plies=len(table.board.move_stack),
         rows=rows,
         engine_restarts=(judge.restarts - restarts) if judge else 0,
+        accuracy_a=accuracy[color_a] if accuracy else None,
+        accuracy_b=accuracy[not color_a] if accuracy else None,
     )
 
 
-_worker: tuple[SelfPlayConfig, MaiaModel, StockfishEvaluator | None] | None = None
+def _name(settings: AgentSettings, model: str) -> str:
+    if settings.engine == "stockfish":
+        return "FarRook Stockfish"
+    parts = [model, str(settings.elo)]
+    if settings.accuracy != "auto":
+        parts.append(f"accuracy {settings.accuracy:g}")
+    if settings.style and settings.style_strength:
+        parts.append(f"style {settings.style * settings.style_strength:+g}")
+    return f"FarRook ({', '.join(parts)})"
 
 
-def _start_worker(config: SelfPlayConfig) -> None:
+_worker: tuple[MaiaModel, StockfishEvaluator | None] | None = None
+
+
+def _start_worker(model: str, nodes: int) -> None:
     global _worker
     import torch
 
     # One thread per process: small models gain nothing from more, and workers would compete.
     torch.set_num_threads(1)
-    judge = StockfishEvaluator(nodes=config.nodes) if config.nodes else None
-    _worker = (config, MaiaModel(config.model), judge)
+    _worker = (MaiaModel(model), StockfishEvaluator(nodes=nodes) if nodes else None)
 
 
-def _play_in_worker(index: int) -> GameRecord:
+def _play_in_worker(task: tuple[int, SelfPlayConfig]) -> GameRecord:
     if _worker is None:
         raise RuntimeError("The worker was not initialised.")
-    config, model, judge = _worker
-    return play_game(index, config, model, judge)
+    index, config = task
+    return play_game(index, config, *_worker)
+
+
+def play_tasks(
+    tasks: Sequence[tuple[int, SelfPlayConfig]], *, model: str, nodes: int, workers: int
+) -> Iterator[GameRecord]:
+    """Play games with possibly different settings in one pool and yield them in order."""
+    context = multiprocessing.get_context("spawn")
+    with context.Pool(workers, _start_worker, (model, nodes)) as pool:
+        yield from pool.imap(_play_in_worker, tasks)
 
 
 def play_games(config: SelfPlayConfig) -> Iterator[GameRecord]:
     """Play a batch in parallel processes and yield the games in order."""
-    context = multiprocessing.get_context("spawn")
-    with context.Pool(config.workers, _start_worker, (config,)) as pool:
-        yield from pool.imap(_play_in_worker, range(config.games))
+    tasks = [(index, config) for index in range(config.games)]
+    yield from play_tasks(tasks, model=config.model, nodes=config.nodes, workers=config.workers)
 
 
 def run_batch(config: SelfPlayConfig, out: Path) -> Iterator[tuple[GameRecord, Summary]]:
@@ -224,4 +266,7 @@ def run_batch(config: SelfPlayConfig, out: Path) -> Iterator[tuple[GameRecord, S
             summary.engine_restarts += record.engine_restarts
             summary.results[record.result] += 1
             summary.terminations[record.termination] += 1
+            if record.accuracy_a is not None and record.accuracy_b is not None:
+                summary.accuracy_a.append(record.accuracy_a)
+                summary.accuracy_b.append(record.accuracy_b)
             yield record, summary

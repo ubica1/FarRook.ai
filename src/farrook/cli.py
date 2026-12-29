@@ -16,6 +16,10 @@ def _positive(text: str) -> int:
     return value
 
 
+def _accuracy(text: str) -> float | str:
+    return text if text == "auto" else float(text)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="farrook", description="Autonomous, human-like chess agent (pre-alpha)."
@@ -28,11 +32,28 @@ def _build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     selfplay.add_argument("--games", type=_positive, default=10)
-    selfplay.add_argument("--elo-a", type=int, default=1500, help="rating of the first agent")
-    selfplay.add_argument("--elo-b", type=int, default=1500, help="rating of the second agent")
+    for side, label in (("a", "first"), ("b", "second")):
+        selfplay.add_argument(f"--elo-{side}", type=int, default=1500, help=f"{label} agent rating")
+        selfplay.add_argument(
+            f"--preset-{side}",
+            choices=("human", "attacker", "positional", "max_strength"),
+            default="human",
+            help=f"{label} agent preset",
+        )
+        selfplay.add_argument(
+            f"--accuracy-{side}",
+            type=_accuracy,
+            default="auto",
+            help=f"{label} agent target accuracy, 0-100 or auto",
+        )
+    selfplay.add_argument(
+        "--measure-accuracy",
+        action="store_true",
+        help="measure the accuracy of each game with a separate, deeper analysis",
+    )
     selfplay.add_argument("--model", choices=("maia3-5m", "maia3-23m"), default="maia3-5m")
     selfplay.add_argument(
-        "--nodes", type=int, default=100_000, help="Stockfish nodes per search; 0 turns it off"
+        "--nodes", type=_positive, default=100_000, help="Stockfish nodes per search"
     )
     selfplay.add_argument("--seed", type=int, default=1)
     selfplay.add_argument("--workers", type=_positive, default=4)
@@ -42,28 +63,44 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _selfplay(args: argparse.Namespace) -> int:
     # Imported here so that --help and --version stay fast.
-    from farrook.engine.maia import MAX_ELO, MIN_ELO, SUPPORTED_ELO
+    import warnings
+
+    from pydantic import ValidationError
+
+    from farrook.engine.maia import SUPPORTED_ELO
     from farrook.paths import MissingAssetError, maia_weights_path, stockfish_path
+    from farrook.policy import load_preset, resolve_beta
     from farrook.selfplay import SelfPlayConfig, run_batch
 
-    for elo in (args.elo_a, args.elo_b):
-        if not MIN_ELO <= elo <= MAX_ELO:
-            print(f"Rating {elo} is outside {MIN_ELO}-{MAX_ELO}.", file=sys.stderr)
-            return 2
-        if elo not in SUPPORTED_ELO:
-            print(f"Warning: Maia-3 has little training data for rating {elo}.", file=sys.stderr)
+    try:
+        side_a = load_preset(args.preset_a, elo=args.elo_a, accuracy=args.accuracy_a)
+        side_b = load_preset(args.preset_b, elo=args.elo_b, accuracy=args.accuracy_b)
+    except ValidationError as error:
+        for problem in error.errors():
+            print(f"{problem['loc'][0]}: {problem['msg']}", file=sys.stderr)
+        return 2
+    for side in (side_a, side_b):
+        if side.engine == "maia" and side.elo not in SUPPORTED_ELO:
+            print(
+                f"Warning: Maia-3 has little training data for rating {side.elo}.", file=sys.stderr
+            )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            resolve_beta(side, args.model)
+        for warning in caught:
+            print(f"Warning: {warning.message}", file=sys.stderr)
     try:
         maia_weights_path(args.model)
-        if args.nodes:
-            stockfish_path()
+        stockfish_path()
     except MissingAssetError as error:
         print(error, file=sys.stderr)
         return 1
     out = args.out or Path("runs") / time.strftime("selfplay-%Y%m%d-%H%M%S")
     config = SelfPlayConfig(
         games=args.games,
-        elo_a=args.elo_a,
-        elo_b=args.elo_b,
+        side_a=side_a,
+        side_b=side_b,
+        measure_accuracy=args.measure_accuracy,
         model=args.model,
         nodes=args.nodes,
         seed=args.seed,
@@ -79,6 +116,9 @@ def _selfplay(args: argparse.Namespace) -> int:
     if summary is not None:
         print(f"Results: {dict(summary.results)}")
         print(f"Endings: {dict(summary.terminations)}")
+        for name, values in (("A", summary.accuracy_a), ("B", summary.accuracy_b)):
+            if values:
+                print(f"Accuracy {name}: {sum(values) / len(values):.1f} on average")
         print(
             f"{summary.plies} plies, {summary.engine_restarts} engine restarts, "
             f"{time.perf_counter() - start:.0f} s. Saved to {out}"
