@@ -83,6 +83,32 @@ pause from the real distribution of the same time control.
 
 The rank correlation between predicted and real times is 0.62.
 
+## Board recognition
+
+Generated screenshots of whole pages: random positions, board sizes from 200 to 1100 pixels, both
+orientations, highlights, arrows, coordinates, other content on the page, and JPEG compression in 60% of
+the pictures. A board counts only if all 64 squares are right. New themes were never used in training.
+
+| Themes | Boards | Fully correct | Interval |
+| --- | --- | --- | --- |
+| Known boards and pieces | 2,996 | **99.7%** | 99.47 to 99.86% |
+| New boards, known pieces | 1,008 | 94.3% | 92.6 to 95.5% |
+| Known boards, new pieces | 1,008 | 9.0% | 7.4 to 11.0% |
+| New boards and new pieces | 1,008 | 6.8% | 5.4 to 8.5% |
+| Baseline (templates), known boards and pieces | 96 | 66.7% | 56.8 to 75.3% |
+
+- The network does not transfer to new piece sets: most squares are right, but bishops are taken for
+  pawns and kings for queens. In about 10% of such boards the mistake is confident, so use a known set.
+- On known themes a wrong reading was confident (above 90%) in 2 of 2,996 boards. During a game such a
+  reading must also match a legal move before it is accepted.
+- The orientation was right in 99.97% of the boards with known themes.
+- Finding the board and reading it takes 0.47 s, and 0.07 s for the next picture of the same page. This
+  was measured with seven processes running at once.
+
+An earlier run on 1,008 other boards with known themes gave 99.6% (98.98 to 99.85%).
+
+These are generated pictures, not photographs or screenshots of every existing site.
+
 ## Reproducing
 
 ```bash
@@ -92,6 +118,10 @@ uv run python scripts/calibrate.py --games 6
 uv run python scripts/evaluate.py accuracy --games 10
 uv run python scripts/evaluate.py match --per-level 300
 uv run python scripts/evaluate.py style --games 40
+uv run playwright install --only-shell chromium
+uv run python scripts/download_themes.py
+uv run python scripts/train_vision.py        # 25 minutes
+uv run python scripts/evaluate_vision.py
 ```
 
 Calibration and the accuracy check take from 10 to 40 minutes each, depending on how much the computer

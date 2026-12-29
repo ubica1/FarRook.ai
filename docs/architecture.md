@@ -1,6 +1,7 @@
 # Architecture
 
-> **Implemented:** `engine`, `state`, `policy`, `timing`, `evaluation` and the `SelfPlay` adapter.
+> **Implemented:** `engine`, `state`, `vision`, `policy`, `timing`, `evaluation` and the `SelfPlay`
+> adapter.
 > Everything else is a design; see the roadmap in the README.
 
 ```mermaid
@@ -80,6 +81,19 @@ Checked against commit `1e13597` and the [Chessformer paper](https://arxiv.org/a
   count is doubled only when it is too small to score every candidate.
 - Forced mates count as 100% or 0%; other scores use the Lichess curve below.
 - After a crash or a hang the engine is restarted, at most twice per request.
+
+## Seeing the board
+
+- **Finding it.** At the 49 inner crossings of a board, light and dark squares meet in a fixed pattern,
+  and pieces rarely reach the corners of their squares. The locator looks for the 7x7 lattice where this
+  pattern is strongest, then refines it to the pixel. A page without a convincing lattice is refused.
+- **Reading it.** Each of the 64 squares goes through a small convolutional network with 13 classes. The
+  confidence of a reading is that of its least certain square; below 90% the picture is taken again.
+- **Orientation** follows from where the pieces, above all pawns and kings, stand. It is worked out once
+  per game, when the starting position leaves no doubt.
+- **Baseline.** Template matching with the same piece sets; see [evaluation.md](evaluation.md).
+- **Training data** is generated: random boards, piece sets, sizes, highlights, arrows, coordinates and
+  JPEG compression. Three piece sets and five boards are kept out of training to test new themes.
 
 ## Reading the game
 
