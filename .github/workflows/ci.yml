@@ -62,7 +62,7 @@ jobs:
   vision:
     name: Vision and browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,7 +81,7 @@ jobs:
       - if: steps.recogniser.outputs.cache-hit != 'true'
         run: |
           uv run python scripts/download_themes.py
-          uv run python scripts/train_vision.py --boards 2000 --epochs 5 --workers 4
+          uv run python scripts/train_vision.py --boards 1000 --epochs 6 --workers 4
       - run: uv run pytest -m vision
 
   secrets:
