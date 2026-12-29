@@ -53,6 +53,18 @@ Your board opens in the browser. The agent uses its own hidden browser: it takes
 about as long as a person would, and clicks. Add `--show` to watch it, or `--opponent 1500 --pace 0` to let
 two agents play without pauses.
 
+### Web panel
+
+```bash
+uv run farrook panel
+```
+
+![The web panel](docs/images/panel.png)
+
+Choose the opponent, rating, accuracy and style, then watch what the agent sees and which moves it considers.
+Pause and stop work at any time. The panel listens on this computer only. Its Lichess mode has not been
+tried in real games yet.
+
 ### Use the recogniser in your code
 
 ```python
@@ -88,6 +100,8 @@ print(seen.placement, seen.flipped, seen.min_confidence)
 | `--show` | off | Show the browser the agent uses |
 | `--port` | 0 | Port of the board; 0 is any free port |
 | `--model`, `--nodes`, `--seed`, `--out` | as in self-play | As in self-play |
+
+`farrook panel` has two options: `--port` (8017) and `--no-browser`.
 
 `FARROOK_STOCKFISH` can point to another Stockfish binary, and `FARROOK_HOME` to the folder with
 `engines/` and `models/`. `.env.example` shows the variable the Lichess bot will need.
@@ -127,7 +141,7 @@ Details are in [docs/architecture.md](docs/architecture.md).
 - [x] Stage 3: board recognition
 - [x] Stage 4: local web board and the full loop
 - [ ] Stage 5: Lichess bot (the code is written and tested on a simulated server; no real games yet)
-- [ ] Stage 6: web panel and final evaluation
+- [ ] Stage 6: web panel (ready) and final evaluation (needs Lichess games)
 
 ## Limitations
 

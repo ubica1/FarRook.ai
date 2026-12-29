@@ -1,9 +1,8 @@
 # Architecture
 
-> **Implemented:** `engine`, `state`, `vision`, `policy`, `timing`, `evaluation`, the agent loop and
-> the `SelfPlay` and `LocalBoard` adapters. The Lichess bot is written, but has been tested only
-> against a simulated server.
-> Everything else is a design; see the roadmap in the README.
+> **Implemented:** `engine`, `state`, `vision`, `policy`, `timing`, `evaluation`, the agent loop, the
+> `SelfPlay` and `LocalBoard` adapters and the web panel. The Lichess bot is written, but has been
+> tested only against a simulated server.
 
 ```mermaid
 flowchart LR

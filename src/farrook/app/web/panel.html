@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FarRook panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #f6f5f2; --card: #ffffff; --ink: #22252a; --muted: #666c75; --line: #dcdad4;
+          --accent: #2c6e63; --warn: #b3541e; --light: #ecdcc0; --dark: #a9825f;
+          --cell: min(9.6vw, 8.6vh, 68px); }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1d20; --card: #25282c; --ink: #e9e7e2; --muted: #a0a4ab; --line: #3a3e44;
+            --accent: #6fc2b2; --warn: #eb9a68; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  header { padding: 16px 24px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  main { display: grid; gap: 20px; padding: 0 24px 24px;
+         grid-template-columns: minmax(240px, 300px) auto minmax(280px, 1fr); }
+  @media (max-width: 1080px) { main { grid-template-columns: 1fr; } :root { --cell: 9.9vw; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  label { display: block; margin-bottom: 12px; color: var(--muted); }
+  label output { float: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+  select, input[type=number] { width: 100%; margin-top: 4px; padding: 7px 8px; font: inherit;
+    color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .row { display: flex; gap: 8px; }
+  button { font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 6px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--bg); color: var(--ink); flex: 1; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--card); }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #board { position: relative; width: calc(8 * var(--cell)); height: calc(8 * var(--cell)); }
+  .square { position: absolute; width: var(--cell); height: var(--cell); }
+  .square img { width: 100%; height: 100%; display: block; position: relative; }
+  .light { background: var(--light); } .dark { background: var(--dark); }
+  .last { box-shadow: inset 0 0 0 3px var(--accent); }
+  .unsure::after { content: attr(data-confidence); position: absolute; inset: 0; display: grid;
+    place-items: end center; background: rgba(214, 60, 30, .45); color: #fff; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: right; font-weight: 500; color: var(--muted); padding: 4px 6px; }
+  td { text-align: right; padding: 5px 6px; border-top: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  tr.chosen td { font-weight: 700; color: var(--accent); }
+  .muted { color: var(--muted); } .warn { color: var(--warn); }
+  ul { margin: 0; padding-left: 18px; } a { color: var(--accent); }
+  #stage { font-weight: 600; } p { margin: 8px 0; }
+</style>
+</head>
+<body>
+<header><h1>FarRook</h1><span id="stage" role="status">idle</span><span id="message" class="muted"></span></header>
+<main>
+  <section aria-label="Settings">
+    <form id="form">
+      <label>Mode
+        <select id="mode">
+          <option value="human">Local board: play against it</option>
+          <option value="agent">Local board: agent against agent</option>
+          <option value="selfplay">Self-play without a board</option>
+          <option value="lichess">Lichess bot (casual games)</option>
+        </select></label>
+      <label>Preset <select id="preset"></select></label>
+      <label>Rating <output id="elo-out"></output>
+        <input id="elo" type="range" min="600" max="2600" step="50" value="1500"></label>
+      <label>Accuracy <output id="accuracy-out"></output>
+        <input id="accuracy" type="range" min="59" max="99" step="1" value="59"></label>
+      <label>Style <output id="style-out"></output>
+        <input id="style" type="range" min="-1" max="1" step="0.1" value="0"></label>
+      <label>Style strength <output id="strength-out"></output>
+        <input id="strength" type="range" min="0" max="1" step="0.05" value="0"></label>
+      <label id="opponent-label">Opponent rating
+        <input id="opponent" type="number" min="600" max="2600" value="1500"></label>
+      <label id="color-label">Agent plays
+        <select id="color"><option value="white">White</option><option value="black">Black</option></select></label>
+      <label>Games <input id="games" type="number" min="1" max="1000" value="1"></label>
+      <div class="row"><button class="primary" id="start">Start</button></div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" id="pause" disabled>Pause</button>
+        <button type="button" id="stop" disabled>Stop</button></div>
+      <p id="problem" class="warn" role="alert"></p>
+    </form>
+  </section>
+  <section aria-label="Position">
+    <div id="board"></div>
+    <p class="muted" id="reading">The position the agent has read appears here.</p>
+    <p><a id="link" target="_blank" rel="noopener" hidden>Open the board to play</a></p>
+  </section>
+  <section aria-label="Decision">
+    <h2>Moves considered</h2>
+    <table><thead><tr><th>Move</th><th>Maia-3</th><th>Loss</th><th>Style</th><th>Weight</th></tr></thead>
+      <tbody id="candidates"></tbody></table>
+    <p class="muted" id="think"></p>
+    <h2 style="margin-top:20px">Results</h2>
+    <ul id="results"></ul>
+    <div id="notes" class="warn"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const squares = {};
+for (let i = 0; i < 64; i++) {
+  const square = document.createElement("div");
+  $("board").append(square);
+  squares["abcdefgh"[i % 8] + (8 - (i >> 3))] = square;
+}
+const post = (path, body) => fetch(path, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+const labels = () => {
+  $("elo-out").value = $("elo").value;
+  $("accuracy-out").value = $("accuracy").value === "59" ? "natural" : $("accuracy").value;
+  const style = Number($("style").value);
+  $("style-out").value = style === 0 ? "none" : style > 0 ? `attacking ${style}` : `positional ${-style}`;
+  $("strength-out").value = $("strength").value;
+  $("opponent-label").hidden = !["agent", "selfplay"].includes($("mode").value);
+  $("color-label").hidden = !["agent", "human"].includes($("mode").value);
+};
+
+let presets = {};
+(async () => {
+  presets = await (await fetch("/presets")).json();
+  for (const name of Object.keys(presets)) {
+    $("preset").add(new Option(name.replace("_", " ").replace(/^./, (c) => c.toUpperCase()), name));
+  }
+  labels();
+})();
+$("preset").addEventListener("change", () => {
+  const preset = presets[$("preset").value];
+  $("style").value = preset.style ?? 0;
+  $("strength").value = preset.style_strength ?? 0;
+  labels();
+});
+$("form").addEventListener("input", labels);
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("problem").textContent = "";
+  const accuracy = $("accuracy").value;
+  const answer = await post("/start", {
+    mode: $("mode").value, color: $("color").value, games: Number($("games").value),
+    opponent_elo: Number($("opponent").value),
+    settings: { ...presets[$("preset").value], elo: Number($("elo").value),
+      accuracy: accuracy === "59" ? "auto" : Number(accuracy),
+      style: Number($("style").value), style_strength: Number($("strength").value) },
+  });
+  if (!answer.ok) {
+    const detail = (await answer.json()).detail;
+    $("problem").textContent = typeof detail === "string" ? detail : detail.map((d) => d.msg).join("; ");
+  }
+  refresh();
+});
+let paused = false;
+$("pause").addEventListener("click", () => post(`/control/${paused ? "resume" : "pause"}`, {}).then(refresh));
+$("stop").addEventListener("click", () => post("/control/stop", {}).then(refresh));
+
+function draw(view) {
+  for (const [name, square] of Object.entries(squares)) {
+    let column = name.charCodeAt(0) - 97, row = 8 - Number(name[1]);
+    const dark = (column + row) % 2;
+    if (view.flipped) { column = 7 - column; row = 7 - row; }
+    square.style.left = `calc(${column} * var(--cell))`;
+    square.style.top = `calc(${row} * var(--cell))`;
+    const confidence = view.confidence?.[name];
+    const unsure = confidence !== undefined && confidence < 0.98;
+    square.className = `square ${dark ? "dark" : "light"}` +
+      (view.last?.includes(name) ? " last" : "") + (unsure ? " unsure" : "");
+    square.dataset.confidence = unsure ? `${Math.round(confidence * 100)}%` : "";
+    const code = view.pieces?.[name] || "";
+    if (square.dataset.code !== code) {
+      square.dataset.code = code;
+      square.innerHTML = code ? `<img alt="${code}" src="/pieces/${code}.svg">` : "";
+    }
+  }
+}
+
+const list = (element, lines, tag) => element.replaceChildren(...(lines || []).map((line) => {
+  const item = document.createElement(tag); item.textContent = line; return item; }));
+
+async function refresh() {
+  let view;
+  try { view = await (await fetch("/state", { cache: "no-store" })).json(); }
+  catch { $("stage").textContent = "The panel server does not answer."; return; }
+  paused = Boolean(view.paused);
+  $("stage").textContent = view.running ? (paused ? "paused" : view.stage) : (view.stage === "idle" ? "idle" : "ended");
+  $("message").textContent = view.message || "";
+  $("start").disabled = view.running;
+  $("pause").disabled = $("stop").disabled = !view.running;
+  $("pause").textContent = paused ? "Resume" : "Pause";
+  draw(view);
+  const values = Object.values(view.confidence || {});
+  if (values.length) $("reading").textContent =
+    `Least certain square: ${(Math.min(...values) * 100).toFixed(1)}%. Squares below 98% are marked.`;
+  $("link").hidden = !view.board_url || !view.running;
+  if (view.board_url) $("link").href = view.board_url;
+  $("candidates").replaceChildren(...(view.candidates || []).map((c) => {
+    const row = document.createElement("tr");
+    if (c.move === view.chosen) row.className = "chosen";
+    const percent = (v) => `${(v * 100).toFixed(1)}%`;
+    for (const text of [c.san, percent(c.probability), c.loss === null ? "–" : c.loss.toFixed(1),
+      c.style === null ? "–" : c.style.toFixed(2), percent(c.weight)]) {
+      row.insertCell().textContent = text;
+    }
+    return row;
+  }));
+  $("think").textContent = view.think == null ? "" : `Thinking time: ${view.think.toFixed(1)} s`;
+  list($("results"), view.results, "li");
+  list($("notes"), [...(view.notes || []), ...(view.error ? [view.error] : [])], "p");
+}
+(async function loop() { await refresh(); setTimeout(loop, 400); })();
+</script>
+</body>
+</html>

@@ -100,6 +100,13 @@ def _build_parser() -> argparse.ArgumentParser:
     lichess.add_argument("--nodes", type=_positive, default=100_000)
     lichess.add_argument("--seed", type=int, default=1)
     lichess.add_argument("--out", type=Path, help="new folder (default: runs/lichess-<time>)")
+    panel = commands.add_parser(
+        "panel",
+        help="open the web panel",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    panel.add_argument("--port", type=int, default=8017)
+    panel.add_argument("--no-browser", action="store_true", help="do not open a browser")
     return parser
 
 
@@ -209,6 +216,20 @@ def _lichess(args: argparse.Namespace) -> int:
     return 0
 
 
+def _panel(args: argparse.Namespace) -> int:
+    import webbrowser
+
+    from farrook.adapters.local_server import BackgroundServer
+    from farrook.app.panel import create_panel
+
+    with BackgroundServer(create_panel(), args.port) as server:
+        print(f"Panel: {server.url}  Press Ctrl+C to stop.")
+        if not args.no_browser:
+            webbrowser.open(server.url)
+        while True:
+            time.sleep(3600)
+
+
 def _selfplay(args: argparse.Namespace) -> int:
     # Imported here so that --help and --version stay fast.
     from farrook.paths import maia_weights_path, stockfish_path
@@ -253,7 +274,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the FarRook command line and return the process exit code."""
     parser = _build_parser()
     args = parser.parse_args(argv)
-    commands = {"selfplay": _selfplay, "play": _play, "lichess": _lichess}
+    commands = {"selfplay": _selfplay, "play": _play, "lichess": _lichess, "panel": _panel}
     if args.command not in commands:
         parser.print_help()
         return 0

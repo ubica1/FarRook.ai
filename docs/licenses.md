@@ -30,7 +30,7 @@ FarRook.ai is licensed under **AGPL-3.0-or-later**.
 Only sets with a clear license that allows reuse are accepted; non-commercial and unlicensed sets
 are not. Each set added to the project must be listed here with its author, source and license.
 
-No piece set is stored in this repository. The local board draws the pieces that come with
+No piece set is stored in this repository. The local board and the panel draw the pieces that come with
 python-chess (Colin M.L. Burnett). `scripts/download_themes.py` downloads the pictures below
 from a pinned revision of [lila](https://github.com/lichess-org/lila), the source of Lichess, to train
 board recognition on your computer. Licenses are those stated in lila's `COPYING.md`.
