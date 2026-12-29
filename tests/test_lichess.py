@@ -1,23 +1,28 @@
 """Tests for the Lichess bot. No request leaves the computer: the server is simulated."""
 
+import csv
 import json
 import logging
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import chess
 import httpx
+import numpy as np
 import pytest
 
 from farrook.adapters.base import MoveRejectedError
 from farrook.adapters.lichess import FeedClock, GameFeed, send_move
 from farrook.adapters.lichess_api import (
+    ChallengeRefusedError,
     LichessClient,
     LichessError,
     NotABotError,
     UncertainRequestError,
     read_token,
 )
+from farrook.agent import Status
 from farrook.evaluation.elo import estimate_rating
 from farrook.lichessbot import (
     GREETING,
@@ -25,6 +30,7 @@ from farrook.lichessbot import (
     BotConfig,
     BotResult,
     LichessBot,
+    Timeline,
     decline_reason,
     natural_outcome,
 )
@@ -290,6 +296,106 @@ def test_bot_accepts_plays_and_records(tmp_path: Path) -> None:
     assert "/api/challenge/c2/decline" in log
     assert [r.game for r in results] == ["game1"]
     assert "game1,white,Someone" in (out / "results.csv").read_text()
+
+
+def result(game: str) -> BotResult:
+    return BotResult(
+        game=game,
+        color="white",
+        opponent="maia1",
+        opponent_title="BOT",
+        opponent_rating=1400,
+        rated=False,
+        score=1.0,
+        status="mate",
+        plies=40,
+        recoveries=0,
+        retries=0,
+    )
+
+
+def challenge_server(
+    log: list[httpx.Request], *lines: dict[str, object], title: str = "BOT"
+) -> Handler:
+    def server(request: httpx.Request) -> httpx.Response:
+        log.append(request)
+        path = request.url.path
+        if path == "/api/account":
+            return httpx.Response(200, json={"username": "FarRook-ai", "title": "BOT"})
+        if path == "/api/user/maia1":
+            return httpx.Response(200, json={"id": "maia1", "title": title})
+        if path == "/api/challenge/maia1":
+            return ndjson(*lines)
+        return httpx.Response(200, json={"ok": True})
+
+    return server
+
+
+def test_bot_challenges_another_bot_to_one_casual_game(tmp_path: Path) -> None:
+    log: list[httpx.Request] = []
+    api = client(challenge_server(log, challenge(id="sent1"), {"done": "accepted"}))
+    config = BotConfig(AgentSettings(), opponent="maia1", color="white")
+    results: list[BotResult] = []
+    LichessBot(api, config, tmp_path / "run", play=result, on_result=results.append).run()
+    assert [r.game for r in results] == ["sent1"]
+    # The event stream is never opened, so nobody else's challenge can be accepted.
+    paths = [r.url.path for r in log]
+    assert paths == ["/api/account", "/api/user/maia1", "/api/challenge/maia1"]
+    sent = dict(httpx.QueryParams(log[-1].content.decode()))
+    assert sent["rated"] == "false"
+    assert (sent["clock.limit"], sent["clock.increment"]) == ("300", "3")
+    assert (sent["color"], sent["variant"]) == ("white", "standard")
+
+
+def test_bot_never_challenges_a_person(tmp_path: Path) -> None:
+    log: list[httpx.Request] = []
+    api = client(challenge_server(log, title=""))
+    bot = LichessBot(api, BotConfig(AgentSettings(), opponent="maia1"), tmp_path / "run")
+    with pytest.raises(LichessError, match="only bots"):
+        bot.run()
+    assert all(r.method == "GET" for r in log)
+
+
+@pytest.mark.parametrize(
+    ("lines", "withdrawn"),
+    [([{"done": "declined"}], False), ([], True)],
+)
+def test_refused_challenge_is_not_repeated(lines: list[dict[str, object]], withdrawn: bool) -> None:
+    log: list[httpx.Request] = []
+    api = client(challenge_server(log, challenge(id="sent1"), *lines))
+    with pytest.raises(ChallengeRefusedError):
+        api.challenge("maia1", limit=300, increment=3, color="random")
+    paths = [r.url.path for r in log]
+    assert paths.count("/api/challenge/maia1") == 1
+    assert ("/api/challenge/sent1/cancel" in paths) is withdrawn
+
+
+def test_challenge_waits_a_minute_after_429() -> None:
+    pauses: list[float] = []
+    api = client(lambda _: httpx.Response(429), pauses)
+    with pytest.raises(LichessError, match="429"):
+        api.challenge("maia1", limit=300, increment=3, color="random")
+    assert pauses == [60.0]
+
+
+@pytest.mark.parametrize(
+    "changes", [{"rated": True}, {"base": 60}, {"base": 3600}, {"base": 150}, {"increment": 60}]
+)
+def test_sent_challenges_follow_the_same_limits(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match=r"casual|clock|increment"):
+        BotConfig(AgentSettings(), opponent="maia1", **changes)
+
+
+def test_timeline_records_the_lag_and_keeps_misread_boards(tmp_path: Path) -> None:
+    feed = feed_with(client(lambda _: httpx.Response(200, json={})), full_game("e2e4 e7e5"))
+    path = tmp_path / "timeline.csv"
+    with Timeline(path, feed, lambda: np.zeros((8, 8, 3), np.uint8)) as timeline:
+        for stage in ("thinking", "thinking", "waiting", "recovered"):
+            timeline.add(Status(stage, feed.board, chess.WHITE, message=stage))
+    rows = list(csv.DictReader(path.open()))
+    assert [(r["ply"], r["stage"]) for r in rows] == [("2", "thinking"), ("2", "recovered")]
+    assert 0 <= float(rows[0]["lag"]) < 1
+    assert (tmp_path / "timeline-2.png").is_file()
 
 
 def test_the_bot_says_that_it_is_a_program() -> None:

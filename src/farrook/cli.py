@@ -88,14 +88,23 @@ def _build_parser() -> argparse.ArgumentParser:
     play.add_argument("--out", type=Path, help="new folder (default: runs/local-<time>)")
     lichess = commands.add_parser(
         "lichess",
-        help="accept challenges on Lichess with a BOT account (needs LICHESS_TOKEN)",
+        help="play on Lichess with a BOT account (needs LICHESS_TOKEN)",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     lichess.add_argument("--elo", type=int, default=1500, help="agent rating")
     lichess.add_argument("--preset", choices=PRESETS, default="human", help="agent preset")
     lichess.add_argument("--accuracy", type=_accuracy, default="auto", help="0-100 or auto")
-    lichess.add_argument("--rated", action="store_true", help="also accept rated games")
-    lichess.add_argument("--games", type=_positive, help="stop after this many games")
+    mode = lichess.add_mutually_exclusive_group()
+    mode.add_argument("--rated", action="store_true", help="also accept rated games")
+    mode.add_argument(
+        "--challenge", metavar="BOT", help="challenge this bot to casual games instead of waiting"
+    )
+    lichess.add_argument("--minutes", type=_positive, default=5, help="clock of a sent challenge")
+    lichess.add_argument("--increment", type=int, default=3, help="increment of a sent challenge")
+    lichess.add_argument("--color", choices=("random", "white", "black"), default="random")
+    lichess.add_argument(
+        "--games", type=_positive, help="stop after this many games (default with --challenge: 1)"
+    )
     lichess.add_argument("--model", choices=("maia3-5m", "maia3-23m"), default="maia3-5m")
     lichess.add_argument("--nodes", type=_positive, default=100_000)
     lichess.add_argument("--seed", type=int, default=1)
@@ -197,17 +206,28 @@ def _lichess(args: argparse.Namespace) -> int:
             flush=True,
         )
 
-    config = BotConfig(
-        settings=settings,
-        model=args.model,
-        nodes=args.nodes,
-        seed=args.seed,
-        rated=args.rated,
-        max_games=args.games,
-    )
+    try:
+        config = BotConfig(
+            settings=settings,
+            model=args.model,
+            nodes=args.nodes,
+            seed=args.seed,
+            rated=args.rated,
+            max_games=args.games,
+            opponent=args.challenge,
+            base=args.minutes * 60,
+            increment=args.increment,
+            color=args.color,
+        )
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
     try:
         with LichessClient(read_token()) as client:
-            print("Waiting for challenges. Press Ctrl+C to stop.")
+            waiting = (
+                f"Challenging {args.challenge}" if args.challenge else "Waiting for challenges"
+            )
+            print(f"{waiting}. Press Ctrl+C to stop.", flush=True)
             LichessBot(client, config, out, on_result=show).run()
     except LichessError as error:
         print(error, file=sys.stderr)

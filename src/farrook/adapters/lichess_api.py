@@ -4,6 +4,7 @@ Reference: https://lichess.org/api. One request is sent at a time, and after HTT
 waits at least a minute.
 """
 
+import contextlib
 import json
 import os
 import threading
@@ -12,6 +13,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
+from urllib.parse import quote
 
 import httpx
 
@@ -19,6 +21,8 @@ BASE_URL = "https://lichess.org"
 RATE_LIMIT_SECONDS = 60.0
 # Streams send an empty line every few seconds, so a longer silence means a lost connection.
 STREAM_TIMEOUT = 30.0
+# How long an opponent may take to answer a challenge.
+CHALLENGE_SECONDS = 30.0
 
 Event = dict[str, Any]
 
@@ -29,6 +33,10 @@ class LichessError(RuntimeError):
 
 class NotABotError(LichessError):
     """The token belongs to an ordinary account."""
+
+
+class ChallengeRefusedError(LichessError):
+    """The opponent declined a challenge or did not answer it."""
 
 
 class UncertainRequestError(LichessError):
@@ -166,6 +174,56 @@ class LichessClient:
     def resign(self, game: str) -> None:
         """Resign a game."""
         self._request("POST", f"/api/bot/game/{game}/resign")
+
+    def title(self, name: str) -> str:
+        """Return the public title of a player, such as ``BOT``, or an empty string."""
+        return str(self._request("GET", f"/api/user/{quote(name, safe='')}").get("title") or "")
+
+    def challenge(self, name: str, *, limit: int, increment: int, color: str) -> str:
+        """Challenge a player to a casual game, wait for the answer and return the game.
+
+        The challenge lives only while this connection is open. It is sent once: if it fails or is
+        not accepted in time, it is withdrawn and :class:`ChallengeRefusedError` is raised.
+        """
+        path = f"/api/challenge/{quote(name, safe='')}"
+        data = {
+            "rated": "false",
+            "clock.limit": str(limit),
+            "clock.increment": str(increment),
+            "color": color,
+            "variant": "standard",
+            "keepAliveStream": "true",
+        }
+        game = answer = ""
+        deadline = time.monotonic() + CHALLENGE_SECONDS
+        try:
+            timeout = httpx.Timeout(15.0, read=CHALLENGE_SECONDS)
+            with self._http.stream("POST", path, data=data, timeout=timeout) as response:
+                if response.is_error:
+                    response.read()
+                    if response.status_code == 429:
+                        # Hold every later request of this program as well.
+                        self._sleep(RATE_LIMIT_SECONDS)
+                    raise LichessError(_explain("POST", path, response))
+                for line in response.iter_lines():
+                    event = json.loads(line) if line.strip() else {}
+                    game = game or str(event.get("id") or event.get("challenge", {}).get("id", ""))
+                    answer = str(event.get("done", ""))
+                    if answer or time.monotonic() > deadline:
+                        break
+        except httpx.TransportError as error:
+            answer = f"no answer ({type(error).__name__})"
+        if answer == "accepted" and game:
+            return game
+        if game and answer != "declined":
+            # This also aborts a game that started while the connection was failing.
+            with contextlib.suppress(LichessError):
+                self.cancel(game)
+        raise ChallengeRefusedError(f"{name} did not accept the challenge: {answer or 'no answer'}")
+
+    def cancel(self, challenge: str) -> None:
+        """Withdraw a challenge, or abort its game if nobody has moved."""
+        self._request("POST", f"/api/challenge/{challenge}/cancel")
 
     def accept(self, challenge: str) -> None:
         """Accept a challenge."""

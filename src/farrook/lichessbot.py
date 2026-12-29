@@ -1,4 +1,4 @@
-"""Accept challenges on Lichess and play them, one game at a time."""
+"""Accept or send challenges on Lichess and play them, one game at a time."""
 
 import csv
 import random
@@ -7,9 +7,11 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Self
 
 import chess
 import chess.pgn
+import cv2
 
 from farrook.adapters.lichess import FeedClock, GameFeed, LichessAdapter
 from farrook.adapters.lichess_api import Event, LichessClient, LichessError, UncertainRequestError
@@ -21,6 +23,7 @@ from farrook.policy import AgentSettings, build_player
 from farrook.state import StateSyncError
 from farrook.timing import TimingModel
 from farrook.vision import BoardRecognizer
+from farrook.vision.themes import Image
 
 SOURCE = "https://github.com/ubica1/FarRook.ai"
 GREETING = (
@@ -47,6 +50,23 @@ class BotConfig:
     min_base: int = 120
     max_base: int = 1800
     max_increment: int = 30
+    # A BOT account to challenge. Challenges from others are then ignored.
+    opponent: str | None = None
+    base: int = 300
+    increment: int = 3
+    color: str = "random"
+
+    def __post_init__(self) -> None:
+        if self.opponent is None:
+            return
+        if self.rated:
+            raise ValueError("FarRook sends only casual challenges.")
+        if not (self.min_base <= self.base <= self.max_base and self.base % 60 == 0):
+            raise ValueError(
+                f"The clock must be {self.min_base // 60}-{self.max_base // 60} whole minutes."
+            )
+        if not 0 <= self.increment <= self.max_increment:
+            raise ValueError(f"The increment must be 0-{self.max_increment} seconds.")
 
 
 @dataclass(frozen=True)
@@ -88,8 +108,42 @@ def natural_outcome(board: chess.Board) -> chess.Outcome | None:
     return board.outcome()
 
 
+class Timeline:
+    """Records how far the page lags behind the API, and a picture of every misread board."""
+
+    def __init__(self, path: Path, feed: GameFeed, capture: Callable[[], Image]) -> None:
+        self._path = path
+        self._feed = feed
+        self._capture = capture
+        self._last: tuple[str, int] | None = None
+
+    def __enter__(self) -> Self:
+        self._file = self._path.open("w", encoding="utf-8", newline="")
+        self._writer = csv.writer(self._file)
+        self._writer.writerow(["ply", "stage", "lag", "clock", "message"])
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._file.close()
+
+    def add(self, status: Status) -> None:
+        """Write the first report of each stage in a position."""
+        ply = status.board.ply()
+        if (status.stage, ply) == self._last or status.stage == "waiting":
+            return
+        self._last = (status.stage, ply)
+        # The lag is meaningful only when the page has just shown the opponent's move.
+        seen = status.stage == "thinking" and self._feed.board.ply() == ply
+        lag = f"{self._feed.seconds_since_move():.3f}" if seen else ""
+        clock = f"{self._feed.seconds_left():.1f}"
+        self._writer.writerow([ply, status.stage, lag, clock, status.message])
+        self._file.flush()
+        if status.stage == "recovered":
+            cv2.imwrite(str(self._path.with_name(f"{self._path.stem}-{ply}.png")), self._capture())
+
+
 class LichessBot:
-    """Listens for challenges and plays each game in its own thread."""
+    """Listens for challenges, or sends them, and plays each game in its own thread."""
 
     def __init__(
         self,
@@ -117,6 +171,9 @@ class LichessBot:
     def run(self) -> None:
         """Check the account, then play until the limit is reached or Stop is pressed."""
         self._name = self._client.require_bot()
+        opponent = self._config.opponent
+        if opponent and self._client.title(opponent) != "BOT":
+            raise LichessError(f"{opponent} is not a BOT account. FarRook challenges only bots.")
         self._log = GameLog(self._out)
         if self._play == self._play_game:
             # Loaded before the first challenge, so that no game waits for it.
@@ -125,7 +182,9 @@ class LichessBot:
             self._recognizer = BoardRecognizer()
         failures = 0
         try:
-            while not self._finished():
+            if opponent:
+                self._challenge(opponent)
+            while not opponent and not self._finished():
                 for event in self._client.events():
                     failures = 0
                     self._control.check()
@@ -145,6 +204,25 @@ class LichessBot:
                 self._judge.close()
         if self._failure:
             raise self._failure
+
+    def _challenge(self, opponent: str) -> None:
+        """Play the wanted number of games against one bot, one after another."""
+        config = self._config
+        for _ in range(config.max_games or 1):
+            self._control.check()
+            game = self._client.challenge(
+                opponent, limit=config.base, increment=config.increment, color=config.color
+            )
+            self._start(game)
+            assert self._game
+            self._game.join()
+            if self._failure:
+                return
+
+    def _start(self, game: str) -> None:
+        self._played.add(game)
+        self._game = threading.Thread(target=self._run_game, args=(game,), name=f"game-{game}")
+        self._game.start()
 
     def _finished(self) -> bool:
         if self._failure:
@@ -171,9 +249,7 @@ class LichessBot:
             if game in self._played or (self._game and self._game.is_alive()):
                 return
             self._accepted = None
-            self._played.add(game)
-            self._game = threading.Thread(target=self._run_game, args=(game,), name=f"game-{game}")
-            self._game.start()
+            self._start(game)
 
     def _answer(self, challenge: Event) -> None:
         if str(challenge["challenger"]["id"]).lower() == self._name.lower():
@@ -224,7 +300,15 @@ class LichessBot:
             )
             reader = VisionReader(self._recognizer, flipped=feed.color == chess.BLACK)
             error = ""
-            with LichessAdapter(self._client, feed) as adapter:
+            with (
+                LichessAdapter(self._client, feed) as adapter,
+                Timeline(self._out / f"timeline-{game}.csv", feed, adapter.capture) as timeline,
+            ):
+
+                def on_status(status: Status) -> None:
+                    timeline.add(status)
+                    self._on_status(status)
+
                 agent = Agent(
                     adapter,
                     reader,
@@ -235,7 +319,7 @@ class LichessBot:
                     rng=random.Random(f"{config.seed}:{game}:time"),
                     start=feed.board,
                     control=self._control,
-                    on_status=self._on_status,
+                    on_status=on_status,
                     on_decision=lambda board, decision, think: self._log.add_rows(
                         decision_rows(number, board, decision, elo=config.settings.elo, think=think)
                     ),

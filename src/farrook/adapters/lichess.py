@@ -89,6 +89,11 @@ class GameFeed:
                 left -= time.monotonic() - self._updated
             return max(0.0, left)
 
+    def seconds_since_move(self) -> float:
+        """The time since the API reported the current position."""
+        with self._changed:
+            return time.monotonic() - self._updated
+
     def wait_for_ply(self, ply: int, timeout: float) -> bool:
         """Wait until the game has at least ``ply`` half-moves."""
         with self._changed:
