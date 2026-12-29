@@ -1,7 +1,7 @@
 # Architecture
 
-> **Implemented:** `engine`, `state`, the `SelfPlay` adapter and a baseline player that samples moves
-> from Maia-3. Everything else is a design; see the roadmap in the README.
+> **Implemented:** `engine`, `state`, `policy`, `timing`, `evaluation` and the `SelfPlay` adapter.
+> Everything else is a design; see the roadmap in the README.
 
 ```mermaid
 flowchart LR
@@ -35,8 +35,28 @@ For each candidate move `m`:
 - `p` is the Maia-3 probability at the chosen rating, `L` the win-probability loss measured by
   Stockfish, `S` the style score and `T` the temperature.
 - Moves with `L(m) > max_loss` are dropped. If none remain, the move with the lowest loss is played.
-- `beta` is calibrated per rating and target accuracy, and is 0 when accuracy is `auto`.
-- `beta` is never negative: the agent does not fake blunders. For weaker play, lower the rating.
+- `max_loss` is 50 by default: only 1.2% of human moves lose more.
+- `beta` comes from `configs/calibration.json`, measured in self-play per rating and target accuracy.
+  It is 0 when accuracy is `auto`.
+- `beta` is never negative: the agent does not fake blunders. For weaker play, lower the rating. A
+  target that is unreachable, or higher than nine human games in ten, gives a warning.
+- `lambda` equals `style_strength`. Moves less likely than 0.1% are not considered.
+
+## Style
+
+Twelve features describe how a move changes the position, each divided by its typical spread. Six are
+attacking: pressure on the king zone, checks, sacrifices, lines opened to the king, piece activity and
+keeping the queens. Six are positional: pawn structure, own king safety, outposts, space, restricting
+the opponent and favourable trades. A sacrifice counts only as far as it is sound. Weights and scales
+are in `configs/style.toml`.
+
+## Thinking time
+
+The time for a move is instant with some probability and log-normal otherwise. Both depend on the
+remaining time, the number and likelihood of reasonable moves, the phase of the game, recaptures,
+checks and the pace of both players. The coefficients in `configs/timing.json` were fitted on Lichess
+blitz games; the agent never uses more than a quarter of its remaining time on one move. Self-play does
+not wait and does not use this model.
 
 ## Maia-3
 
@@ -79,7 +99,8 @@ From the [Lichess accuracy page](https://lichess.org/page/accuracy) and the
 
 The source code differs from the page: it adds 1 to the move accuracy as an uncertainty bonus, then
 limits the result to 0-100. Game accuracy is the average of a volatility-weighted mean and a harmonic
-mean of move accuracies. FarRook will follow the source code.
+mean of move accuracies. FarRook follows the source code, and its tests use the reference cases of
+Lichess.
 
 ## Lichess
 

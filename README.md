@@ -9,8 +9,8 @@ FarRook.ai is an autonomous chess agent in development. The goal: it looks at a 
 the position, picks a human-like move for a chosen rating, accuracy and style, plays it and checks
 the result.
 
-> **Status: pre-alpha.** The agent can play against itself at a chosen rating. Accuracy and style
-> control, board recognition and Lichess play are not ready yet.
+> **Status: pre-alpha.** The agent plays against itself with a chosen rating, accuracy and style. Board
+> recognition and Lichess play are not ready yet.
 
 ## Quick start
 
@@ -22,6 +22,7 @@ cd FarRook.ai
 uv sync
 uv run python scripts/download_engines.py   # Stockfish and Maia-3 5M, about 100 MB
 uv run farrook selfplay --games 4
+uv run farrook selfplay --games 4 --preset-a attacker --preset-b positional --elo-a 1800 --elo-b 1800
 ```
 
 The download script supports macOS and Linux. Games are saved to `runs/` as PGN, and every considered
@@ -33,14 +34,28 @@ move with its probability and cost as CSV.
 | --- | --- | --- |
 | `--games` | 10 | Number of games |
 | `--elo-a`, `--elo-b` | 1500 | Ratings of the two agents, 600-2600 recommended |
+| `--preset-a`, `--preset-b` | `human` | `human`, `attacker`, `positional` or `max_strength` (plain Stockfish) |
+| `--accuracy-a`, `--accuracy-b` | `auto` | Target accuracy on the Lichess scale, 0-100 |
+| `--measure-accuracy` | off | Measure the accuracy of each game with a deeper analysis |
 | `--model` | `maia3-5m` | `maia3-5m` or `maia3-23m` (needs `download_engines.py --models maia3-23m`) |
-| `--nodes` | 100000 | Stockfish nodes per search; 0 turns the evaluation off |
+| `--nodes` | 100000 | Stockfish nodes per search |
 | `--seed` | 1 | Same seed, same games |
 | `--workers` | 4 | Parallel processes |
 | `--out` | `runs/selfplay-<time>` | New folder for the results |
 
 `FARROOK_STOCKFISH` can point to another Stockfish binary, and `FARROOK_HOME` to the folder with
 `engines/` and `models/`. `.env.example` shows the variable the Lichess bot will need.
+
+## Measured quality
+
+| What | Result |
+| --- | --- |
+| Agreement with human moves | 55.3%, Maia-3 alone 55.5%; the difference is within the error |
+| Target against measured accuracy | 2.5 points of mean error over 90 games |
+| Attacker against Positional | 2.4 times the pressure on the king, twice as many checks |
+| Thinking time | Predicts human times better than random pauses |
+
+How these numbers were obtained: [docs/evaluation.md](docs/evaluation.md).
 
 ## How it is designed
 
@@ -61,7 +76,7 @@ Details are in [docs/architecture.md](docs/architecture.md).
 
 - [x] Stage 0: plan, repository, CI
 - [x] Stage 1: engines, game state, self-play
-- [ ] Stage 2: rating, accuracy and style control, move timing
+- [x] Stage 2: rating, accuracy and style control, move timing
 - [ ] Stage 3: board recognition
 - [ ] Stage 4: local web board and the full loop
 - [ ] Stage 5: Lichess bot
@@ -71,7 +86,9 @@ Details are in [docs/architecture.md](docs/architecture.md).
 
 - Ratings follow the Lichess blitz scale used by Maia-3, not FIDE.
 - Maia-3 has solid training data for ratings 600-2600; outside this range the program warns you.
-- Stockfish only measures the cost of moves for now; it does not influence the choice.
+- Accuracy can only be raised above the level that is natural for a rating, not lowered below it.
+- Accuracy is calibrated for `maia3-5m` and 100,000 nodes. It is an average over games; a single game
+  can differ by 10 points or more.
 
 ## Fair play
 
