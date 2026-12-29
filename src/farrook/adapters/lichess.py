@@ -1,4 +1,4 @@
-"""LichessBot: see the game page, move through the Bot API."""
+"""LichessBot: see the game page on the screen, move through the Bot API."""
 
 import contextlib
 import threading
@@ -8,9 +8,7 @@ from types import TracebackType
 from typing import Self
 
 import chess
-import cv2
 import numpy as np
-from playwright.sync_api import Browser, Playwright, sync_playwright
 
 from farrook.adapters.base import MoveRejectedError
 from farrook.adapters.lichess_api import (
@@ -20,9 +18,13 @@ from farrook.adapters.lichess_api import (
     LichessError,
     UncertainRequestError,
 )
+from farrook.adapters.screen import LichessWindow, ScreenError
+from farrook.agent import VisionReader
 from farrook.vision.themes import Image
 
 _RUNNING = ("created", "started")
+# How long the user may take to open the page of a new game.
+PAGE_SECONDS = 90.0
 
 
 class GameFeed:
@@ -88,6 +90,11 @@ class GameFeed:
             if self._board.turn == self.color and self._board.ply() - self.start.ply() >= 2:
                 left -= time.monotonic() - self._updated
             return max(0.0, left)
+
+    def seconds_since_move(self) -> float:
+        """The time since the API reported the current position."""
+        with self._changed:
+            return time.monotonic() - self._updated
 
     def wait_for_ply(self, ply: int, timeout: float) -> bool:
         """Wait until the game has at least ``ply`` half-moves."""
@@ -201,50 +208,40 @@ class FeedClock:
 
 
 class LichessAdapter:
-    """Watches the public game page as an anonymous spectator and moves through the API.
+    """Watches the game page in the user's browser window and moves through the API."""
 
-    The page is never clicked, and no account is signed in to the browser.
-    """
-
-    def __init__(self, client: LichessClient, feed: GameFeed, *, headless: bool = True) -> None:
+    def __init__(
+        self,
+        client: LichessClient,
+        feed: GameFeed,
+        window: LichessWindow,
+        *,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._client = client
         self._feed = feed
-        self._headless = headless
-        self._playwright: Playwright | None = None
-        self._browser: Browser | None = None
+        self._window = window
+        self._sleep = sleep
 
-    def __enter__(self) -> Self:
-        self._playwright = sync_playwright().start()
-        try:
-            self._browser = self._playwright.chromium.launch(headless=self._headless)
-            self._page = self._browser.new_page(viewport={"width": 1200, "height": 800})
-            side = "white" if self._feed.color == chess.WHITE else "black"
-            self._page.goto(f"{BASE_URL}/{self._feed.game}/{side}")
-            self._page.wait_for_selector("cg-board piece", timeout=30_000)
-        except BaseException:
-            self.__exit__(None, None, None)
-            raise
-        return self
+    @property
+    def url(self) -> str:
+        """The page the user has to open: the game from the side of the bot."""
+        return f"{BASE_URL}/{self._feed.game}/{chess.COLOR_NAMES[self._feed.color]}"
 
-    def __exit__(
-        self,
-        kind: type[BaseException] | None,
-        error: BaseException | None,
-        trace: TracebackType | None,
-    ) -> None:
-        if self._browser is not None:
-            self._browser.close()
-        if self._playwright is not None:
-            self._playwright.stop()
-        self._browser = self._playwright = None
+    def wait_until_shown(self, reader: VisionReader, seconds: float = PAGE_SECONDS) -> None:
+        """Wait until the user has opened the game and its position can be read."""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline and not self._feed.over:
+            seen = reader.read(self.capture())
+            if seen.confidence > 0 and seen.placement == self._feed.board.board_fen():
+                return
+            self._sleep(0.3)
+        raise ScreenError(f"The game page was not seen in time: {self.url}")
 
     def capture(self) -> Image:
-        """Return a screenshot of the game page as a BGR picture."""
-        data = np.frombuffer(self._page.screenshot(scale="css"), np.uint8)
-        image = cv2.imdecode(data, cv2.IMREAD_COLOR)
-        if image is None:
-            raise RuntimeError("The screenshot could not be decoded.")
-        return np.asarray(image, np.uint8)
+        """Return a picture of the page. It is blank while the page is not on the screen."""
+        image = self._window.capture()
+        return np.zeros((800, 1200, 3), np.uint8) if image is None else image
 
     def play(self, move: chess.Move) -> None:
         """Send a move once; after a lost connection, ask the stream whether it arrived."""

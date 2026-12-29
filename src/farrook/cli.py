@@ -88,18 +88,37 @@ def _build_parser() -> argparse.ArgumentParser:
     play.add_argument("--out", type=Path, help="new folder (default: runs/local-<time>)")
     lichess = commands.add_parser(
         "lichess",
-        help="accept challenges on Lichess with a BOT account (needs LICHESS_TOKEN)",
+        help="play on Lichess with a BOT account (needs LICHESS_TOKEN)",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     lichess.add_argument("--elo", type=int, default=1500, help="agent rating")
     lichess.add_argument("--preset", choices=PRESETS, default="human", help="agent preset")
     lichess.add_argument("--accuracy", type=_accuracy, default="auto", help="0-100 or auto")
-    lichess.add_argument("--rated", action="store_true", help="also accept rated games")
-    lichess.add_argument("--games", type=_positive, help="stop after this many games")
+    mode = lichess.add_mutually_exclusive_group()
+    mode.add_argument("--rated", action="store_true", help="also accept rated games")
+    mode.add_argument(
+        "--challenge", metavar="BOT", help="challenge this bot to casual games instead of waiting"
+    )
+    lichess.add_argument("--minutes", type=_positive, default=5, help="clock of a sent challenge")
+    lichess.add_argument("--increment", type=int, default=3, help="increment of a sent challenge")
+    lichess.add_argument("--color", choices=("random", "white", "black"), default="random")
+    lichess.add_argument(
+        "--games", type=_positive, help="stop after this many games (default with --challenge: 1)"
+    )
     lichess.add_argument("--model", choices=("maia3-5m", "maia3-23m"), default="maia3-5m")
     lichess.add_argument("--nodes", type=_positive, default=100_000)
     lichess.add_argument("--seed", type=int, default=1)
     lichess.add_argument("--out", type=Path, help="new folder (default: runs/lichess-<time>)")
+    lichess.add_argument(
+        "--open-page",
+        action="store_true",
+        help="open each game in your usual browser instead of printing its address only",
+    )
+    lichess.add_argument(
+        "--check-screen",
+        action="store_true",
+        help="only read the Lichess board now on the screen; needs no account",
+    )
     panel = commands.add_parser(
         "panel",
         help="open the web panel",
@@ -179,9 +198,49 @@ def _play(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _check_screen() -> int:
+    """Read the Lichess page on the screen once and print what was seen."""
+    import cv2
+
+    from farrook.adapters.screen import LichessWindow, ScreenError
+    from farrook.agent import VisionReader
+    from farrook.vision import BoardRecognizer
+
+    window = LichessWindow()
+    try:
+        window.require()
+        reader = VisionReader(BoardRecognizer())
+        started = time.perf_counter()
+        image = window.capture()
+        taken = time.perf_counter() - started
+    except ScreenError as error:
+        print(error, file=sys.stderr)
+        return 1
+    if image is None:
+        print("The page disappeared while it was photographed.", file=sys.stderr)
+        return 1
+    seen = reader.read(image)
+    if reader.last is None:
+        path = Path("runs") / time.strftime("screen-%Y%m%d-%H%M%S.png")
+        path.parent.mkdir(exist_ok=True)
+        cv2.imwrite(str(path), image)
+        print(f"No board was recognised. The picture of the window: {path}", file=sys.stderr)
+        return 1
+    side = "black" if reader.last.flipped else "white"
+    print(f"{seen.placement}\n{side} at the bottom, least certain square {seen.confidence:.3f}")
+    print(f"picture {taken:.2f} s, first reading {time.perf_counter() - started - taken:.2f} s")
+    return 0
+
+
 def _lichess(args: argparse.Namespace) -> int:
+    if args.check_screen:
+        return _check_screen()
+    import webbrowser
+
     from farrook.adapters.lichess_api import LichessClient, LichessError, read_token
-    from farrook.lichessbot import BotConfig, BotResult, LichessBot
+    from farrook.adapters.screen import ScreenError
+    from farrook.agent import Status
+    from farrook.lichessbot import OPEN_PAGE, BotConfig, BotResult, LichessBot
     from farrook.paths import maia_weights_path, stockfish_path
 
     settings = _settings(args.preset, args.elo, args.accuracy, args.model)
@@ -197,19 +256,37 @@ def _lichess(args: argparse.Namespace) -> int:
             flush=True,
         )
 
-    config = BotConfig(
-        settings=settings,
-        model=args.model,
-        nodes=args.nodes,
-        seed=args.seed,
-        rated=args.rated,
-        max_games=args.games,
-    )
+    def tell(status: Status) -> None:
+        if status.stage == OPEN_PAGE:
+            print(f"Open this page in your browser now: {status.message}", flush=True)
+            if args.open_page:
+                webbrowser.open(status.message)
+
+    try:
+        config = BotConfig(
+            settings=settings,
+            model=args.model,
+            nodes=args.nodes,
+            seed=args.seed,
+            rated=args.rated,
+            max_games=args.games,
+            opponent=args.challenge,
+            base=args.minutes * 60,
+            increment=args.increment,
+            color=args.color,
+            opens_page=args.open_page,
+        )
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 2
     try:
         with LichessClient(read_token()) as client:
-            print("Waiting for challenges. Press Ctrl+C to stop.")
-            LichessBot(client, config, out, on_result=show).run()
-    except LichessError as error:
+            waiting = (
+                f"Challenging {args.challenge}" if args.challenge else "Waiting for challenges"
+            )
+            print(f"{waiting}. Press Ctrl+C to stop.", flush=True)
+            LichessBot(client, config, out, on_status=tell, on_result=show).run()
+    except (LichessError, ScreenError) as error:
         print(error, file=sys.stderr)
         return 1
     print(f"Saved to {out}")

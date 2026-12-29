@@ -120,6 +120,22 @@ These are generated pictures, not photographs or screenshots of every existing s
   different. Attacker won 35, drew 15 and lost 50. In the style check above it scored
   65% of 40 games at 1500, so the two samples together show no difference in strength.
 
+## Lichess
+
+One casual 5+3 game has been played so far, on 29 December 2026: [FarRook at 1500 against
+maia1](https://lichess.org/rJQlMD9u) (blitz rating 1398 at the time). It is too little for a rating estimate.
+
+- FarRook lost by checkmate after 55 half-moves. Its costliest move was 13...Nf6, about 50 points of winning
+  chances: 13...Nxe5 would have won a bishop. Maia-3 gave the move played a probability of 1.9%.
+- All 27 positions in which FarRook was to move were read correctly from the browser window. The reading was
+  compared with the Bot API before every move. No recovery and no repeated move was needed.
+- A position was accepted 0.64 s (median) after the API had reported it, at most 1.4 s after the first move.
+  This includes the delay of the page, its animation and the two equal readings. The first position took
+  2.3 s, because the page was still opening.
+- An earlier challenge gave no game: the page was opened by hand after 32 s, and the opponent aborted.
+
+One computer, one browser and one board theme were used.
+
 ## Reproducing
 
 ```bash

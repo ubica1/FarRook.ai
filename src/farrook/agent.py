@@ -217,6 +217,10 @@ class Agent:
                 self._report("finished", message=outcome.result())
                 return outcome
             if self.tracker.board.turn == self.color:
+                if self._adapter.game_over():
+                    # The opponent resigned, aborted the game or ran out of time.
+                    self._report("finished", message="The board ended the game.")
+                    return None
                 self._take_turn()
                 waiting_since = time.monotonic()
                 continue
@@ -304,6 +308,8 @@ class Agent:
             except MoveRejectedError as error:
                 # It may have been rejected because an earlier attempt did get through.
                 self._report("moving", message=str(error))
+                if self._adapter.game_over():
+                    return
             deadline = time.monotonic() + self._confirm_seconds
             while True:
                 if self._look(max_plies=2, first=move):
