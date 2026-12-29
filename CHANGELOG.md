@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Board recognition: finding the board, its orientation and all pieces, with confidence for each square.
+- Generator of training screenshots, training and evaluation scripts, and a template-matching baseline.
+- CI job that trains a small recogniser and tests it.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

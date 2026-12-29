@@ -9,8 +9,8 @@ FarRook.ai is an autonomous chess agent in development. The goal: it looks at a 
 the position, picks a human-like move for a chosen rating, accuracy and style, plays it and checks
 the result.
 
-> **Status: pre-alpha.** The agent plays against itself with a chosen rating, accuracy and style. Board
-> recognition and Lichess play are not ready yet.
+> **Status: pre-alpha.** The agent plays against itself with a chosen rating, accuracy and style, and can
+> read a board from a screenshot. Playing on a real board and on Lichess is not ready yet.
 
 ## Quick start
 
@@ -27,6 +27,25 @@ uv run farrook selfplay --games 4 --preset-a attacker --preset-b positional --el
 
 The download script supports macOS and Linux. Games are saved to `runs/` as PGN, and every considered
 move with its probability and cost as CSV.
+
+### Board recognition
+
+The recogniser is trained on your computer from generated pictures. It takes about 25 minutes on a
+MacBook Air and uses about 220 MB of disk space for Chromium and freely licensed piece sets.
+
+```bash
+uv run playwright install --only-shell chromium
+uv run python scripts/download_themes.py
+uv run python scripts/train_vision.py
+```
+
+```python
+import cv2
+from farrook.vision import BoardRecognizer
+
+seen = BoardRecognizer().recognise(cv2.imread("screenshot.png"))
+print(seen.placement, seen.flipped, seen.min_confidence)
+```
 
 ## Settings
 
@@ -53,6 +72,7 @@ move with its probability and cost as CSV.
 | Agreement with human moves | 55.3%, Maia-3 alone 55.5%; the difference is within the error |
 | Target against measured accuracy | 2.5 points of mean error over 90 games |
 | Attacker against Positional | 2.4 times the pressure on the king, twice as many checks |
+| Boards read without a single mistake | 99.7% on known themes, 6.8% with new boards and piece sets |
 | Thinking time | Predicts human times better than random pauses |
 
 How these numbers were obtained: [docs/evaluation.md](docs/evaluation.md).
@@ -77,7 +97,7 @@ Details are in [docs/architecture.md](docs/architecture.md).
 - [x] Stage 0: plan, repository, CI
 - [x] Stage 1: engines, game state, self-play
 - [x] Stage 2: rating, accuracy and style control, move timing
-- [ ] Stage 3: board recognition
+- [x] Stage 3: board recognition
 - [ ] Stage 4: local web board and the full loop
 - [ ] Stage 5: Lichess bot
 - [ ] Stage 6: web panel and final evaluation
@@ -86,6 +106,7 @@ Details are in [docs/architecture.md](docs/architecture.md).
 
 - Ratings follow the Lichess blitz scale used by Maia-3, not FIDE.
 - Maia-3 has solid training data for ratings 600-2600; outside this range the program warns you.
+- Board recognition works with the piece sets it was trained on; other sets are read with mistakes.
 - Accuracy can only be raised above the level that is natural for a rating, not lowered below it.
 - Accuracy is calibrated for `maia3-5m` and 100,000 nodes. It is an average over games; a single game
   can differ by 10 points or more.
