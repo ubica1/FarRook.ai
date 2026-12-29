@@ -1,7 +1,7 @@
 # Architecture
 
-> **Implemented:** `engine`, `state`, `vision`, `policy`, `timing`, `evaluation` and the `SelfPlay`
-> adapter.
+> **Implemented:** `engine`, `state`, `vision`, `policy`, `timing`, `evaluation`, the agent loop and
+> the `SelfPlay` and `LocalBoard` adapters.
 > Everything else is a design; see the roadmap in the README.
 
 ```mermaid
@@ -101,7 +101,17 @@ Checked against commit `1e13597` and the [Chessformer paper](https://arxiv.org/a
   sequence of at most two legal half-moves explains it.
 - Different moves can leave the same pieces on the board: `e2-e3 dxe3` and `e2-e4 dxe3 e.p.`. Such
   cases raise an error instead of a guess.
-- After every move the board is read again to confirm that the move was made.
+- After every move the board is read again to confirm that the move was made. A move is sent again only
+  when the board was read reliably and still shows the old position.
+- On Lichess the API stream is the reference: it reveals misreadings and lets the agent recover. On the
+  local board there is no such help, so the agent stops with an error.
+
+## Local board
+
+`farrook play` starts a small web server that accepts connections from this computer only, and opens
+the board in a separate Chromium. The agent takes screenshots of that page and clicks on squares; it
+does not use the server's data. Afterwards its game is compared with the server's record. The adapter
+refuses any address outside this computer.
 
 ## Accuracy
 

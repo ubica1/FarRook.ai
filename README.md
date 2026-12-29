@@ -9,8 +9,8 @@ FarRook.ai is an autonomous chess agent in development. The goal: it looks at a 
 the position, picks a human-like move for a chosen rating, accuracy and style, plays it and checks
 the result.
 
-> **Status: pre-alpha.** The agent plays against itself with a chosen rating, accuracy and style, and can
-> read a board from a screenshot. Playing on a real board and on Lichess is not ready yet.
+> **Status: pre-alpha.** The agent plays with a chosen rating, accuracy and style, against itself or on a
+> local web board, which it reads from screenshots and controls with clicks. Lichess play is not ready yet.
 
 ## Quick start
 
@@ -39,6 +39,22 @@ uv run python scripts/download_themes.py
 uv run python scripts/train_vision.py
 ```
 
+### Play against it
+
+After the recogniser is trained:
+
+```bash
+uv run farrook play --elo 1500
+```
+
+![The local board](docs/images/board.png)
+
+Your board opens in the browser. The agent uses its own hidden browser: it takes screenshots, thinks for
+about as long as a person would, and clicks. Add `--show` to watch it, or `--opponent 1500 --pace 0` to let
+two agents play without pauses.
+
+### Use the recogniser in your code
+
 ```python
 import cv2
 from farrook.vision import BoardRecognizer
@@ -61,6 +77,17 @@ print(seen.placement, seen.flipped, seen.min_confidence)
 | `--seed` | 1 | Same seed, same games |
 | `--workers` | 4 | Parallel processes |
 | `--out` | `runs/selfplay-<time>` | New folder for the results |
+
+| Option of `farrook play` | Default | Meaning |
+| --- | --- | --- |
+| `--games` | 1 | Number of games; colours change after every game |
+| `--elo`, `--preset`, `--accuracy` | 1500, `human`, `auto` | The agent, as in self-play |
+| `--color` | `white` | Colour of the agent in the first game |
+| `--opponent` | `human` | `human` or the rating of a second agent |
+| `--pace` | 1.0 | 1 is human-like thinking time, 0 is no waiting |
+| `--show` | off | Show the browser the agent uses |
+| `--port` | 0 | Port of the board; 0 is any free port |
+| `--model`, `--nodes`, `--seed`, `--out` | as in self-play | As in self-play |
 
 `FARROOK_STOCKFISH` can point to another Stockfish binary, and `FARROOK_HOME` to the folder with
 `engines/` and `models/`. `.env.example` shows the variable the Lichess bot will need.
@@ -98,7 +125,7 @@ Details are in [docs/architecture.md](docs/architecture.md).
 - [x] Stage 1: engines, game state, self-play
 - [x] Stage 2: rating, accuracy and style control, move timing
 - [x] Stage 3: board recognition
-- [ ] Stage 4: local web board and the full loop
+- [x] Stage 4: local web board and the full loop
 - [ ] Stage 5: Lichess bot
 - [ ] Stage 6: web panel and final evaluation
 

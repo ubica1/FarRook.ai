@@ -109,6 +109,17 @@ An earlier run on 1,008 other boards with known themes gave 99.6% (98.98 to 99.8
 
 These are generated pictures, not photographs or screenshots of every existing site.
 
+## Full games
+
+- **Local board:** 20 games in a row between two agents at 1500, 1,797 moves and replies, with board
+  colours changing. The agent only saw screenshots and clicked. All games reached a natural end, no click
+  had to be repeated, and the agent's record matched the server's in every game. Rare moves (castling,
+  en passant, all promotions, a flipped board, stalemate and repetition) have their own browser tests.
+- **Self-play:** 100 games in a row, Attacker against Positional at 1600, without a failure or an engine
+  restart. A separate script replayed them: every move was legal, every game was finished, and all 100 were
+  different. Attacker won 35, drew 15 and lost 50. In the style check above it scored
+  65% of 40 games at 1500, so the two samples together show no difference in strength.
+
 ## Reproducing
 
 ```bash
@@ -122,6 +133,8 @@ uv run playwright install --only-shell chromium
 uv run python scripts/download_themes.py
 uv run python scripts/train_vision.py        # 25 minutes
 uv run python scripts/evaluate_vision.py
+uv run farrook play --games 20 --opponent 1500 --pace 0
+uv run farrook selfplay --games 100 --preset-a attacker --preset-b positional --elo-a 1600 --elo-b 1600
 ```
 
 Calibration and the accuracy check take from 10 to 40 minutes each, depending on how much the computer
