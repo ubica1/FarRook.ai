@@ -144,5 +144,7 @@ Lichess.
 - Lichess does not end a game on the third repetition by itself, so the bot claims the draw.
 - Public game exports are delayed by 3 moves, so the Bot API stream is the reference for checking
   vision and for recovery.
-- Bots play challenge games only: no pools, tournaments or UltraBullet.
+- Bots play challenge games only: no pools, tournaments or UltraBullet. A bot can play at most 100 games a
+  day against other bots.
+- If the API stream falls behind the page, the agent waits for it and does not take back moves it has seen.
 - After HTTP 429 the client waits at least one minute.
