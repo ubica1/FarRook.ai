@@ -1,5 +1,6 @@
 """Accept or send challenges on Lichess and play them, one game at a time."""
 
+import contextlib
 import csv
 import random
 import threading
@@ -15,6 +16,7 @@ import cv2
 
 from farrook.adapters.lichess import FeedClock, GameFeed, LichessAdapter
 from farrook.adapters.lichess_api import Event, LichessClient, LichessError, UncertainRequestError
+from farrook.adapters.screen import LichessWindow, ScreenError
 from farrook.agent import Agent, AgentStoppedError, Control, Status, VisionReader
 from farrook.engine import MaiaModel, StockfishEvaluator
 from farrook.engine.maia import MAX_ELO, MIN_ELO
@@ -26,6 +28,8 @@ from farrook.vision import BoardRecognizer
 from farrook.vision.themes import Image
 
 SOURCE = "https://github.com/ubica1/FarRook.ai"
+# The stage in which the user has to open the page named in the message.
+OPEN_PAGE = "open the game page"
 GREETING = (
     "Hi! I am FarRook, a chess program, not a person. My moves come from the Maia-3 network and "
     "are checked by Stockfish. Good luck!"
@@ -174,6 +178,9 @@ class LichessBot:
         opponent = self._config.opponent
         if opponent and self._client.title(opponent) != "BOT":
             raise LichessError(f"{opponent} is not a BOT account. FarRook challenges only bots.")
+        self._window = LichessWindow(self._name)
+        if self._play == self._play_game:
+            LichessWindow().require()
         self._log = GameLog(self._out)
         if self._play == self._play_game:
             # Loaded before the first challenge, so that no game waits for it.
@@ -196,6 +203,9 @@ class LichessBot:
                     self._control.sleep(min(60.0, 2.0**failures))
         except AgentStoppedError:
             pass
+        except KeyboardInterrupt:
+            self._control.stop()
+            raise
         finally:
             if self._game:
                 self._game.join(timeout=120)
@@ -256,6 +266,11 @@ class LichessBot:
             return
         reason = decline_reason(challenge, self._config, busy=self._busy())
         try:
+            if reason is None and self._play == self._play_game:
+                try:
+                    LichessWindow().require()
+                except ScreenError:
+                    reason = "later"
             if reason:
                 self._client.decline(challenge["id"], reason)
             else:
@@ -269,8 +284,10 @@ class LichessBot:
         try:
             result = self._play(game)
         except AgentStoppedError:
+            self._leave(game)
             return
         except Exception as error:
+            self._leave(game)
             self._failure = error
             return
         with (self._out / "results.csv").open("a", encoding="utf-8", newline="") as file:
@@ -279,6 +296,14 @@ class LichessBot:
                 writer.writeheader()
             writer.writerow(asdict(result))
         self._on_result(result)
+
+    def _leave(self, game: str) -> None:
+        """End a game that cannot be continued, so that the opponent does not have to wait."""
+        try:
+            self._client.abort(game)
+        except LichessError:
+            with contextlib.suppress(LichessError):
+                self._client.resign(game)
 
     def _play_game(self, game: str) -> BotResult:
         config = self._config
@@ -300,10 +325,10 @@ class LichessBot:
             )
             reader = VisionReader(self._recognizer, flipped=feed.color == chess.BLACK)
             error = ""
-            with (
-                LichessAdapter(self._client, feed) as adapter,
-                Timeline(self._out / f"timeline-{game}.csv", feed, adapter.capture) as timeline,
-            ):
+            adapter = LichessAdapter(self._client, feed, self._window, sleep=self._control.sleep)
+            self._on_status(Status(OPEN_PAGE, feed.board, feed.color, message=adapter.url))
+            adapter.wait_until_shown(reader)
+            with Timeline(self._out / f"timeline-{game}.csv", feed, adapter.capture) as timeline:
 
                 def on_status(status: Status) -> None:
                     timeline.add(status)

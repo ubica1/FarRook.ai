@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from farrook.adapters.base import MoveRejectedError
-from farrook.adapters.lichess import FeedClock, GameFeed, send_move
+from farrook.adapters.lichess import FeedClock, GameFeed, LichessAdapter, send_move
 from farrook.adapters.lichess_api import (
     ChallengeRefusedError,
     LichessClient,
@@ -22,7 +22,8 @@ from farrook.adapters.lichess_api import (
     UncertainRequestError,
     read_token,
 )
-from farrook.agent import Status
+from farrook.adapters.screen import LichessWindow, ScreenError
+from farrook.agent import Status, VisionReader
 from farrook.evaluation.elo import estimate_rating
 from farrook.lichessbot import (
     GREETING,
@@ -35,6 +36,7 @@ from farrook.lichessbot import (
     natural_outcome,
 )
 from farrook.policy import AgentSettings
+from farrook.state import Observation
 
 # Not a real token, and deliberately not in the format of one.
 TOKEN = "test-only-secret-value"
@@ -396,6 +398,64 @@ def test_timeline_records_the_lag_and_keeps_misread_boards(tmp_path: Path) -> No
     assert [(r["ply"], r["stage"]) for r in rows] == [("2", "thinking"), ("2", "recovered")]
     assert 0 <= float(rows[0]["lag"]) < 1
     assert (tmp_path / "timeline-2.png").is_file()
+
+
+def test_a_failed_game_is_not_abandoned(tmp_path: Path) -> None:
+    log: list[httpx.Request] = []
+    server = challenge_server(log, challenge(id="sent1"), {"done": "accepted"})
+
+    def late(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/abort"):
+            log.append(request)
+            return httpx.Response(400, json={"error": "too late"})
+        return server(request)
+
+    def play(game: str) -> BotResult:
+        raise ScreenError("not seen")
+
+    config = BotConfig(AgentSettings(), opponent="maia1", max_games=3)
+    with pytest.raises(ScreenError):
+        LichessBot(client(late), config, tmp_path / "run", play=play).run()
+    paths = [r.url.path for r in log]
+    assert paths[-2:] == ["/api/bot/game/sent1/abort", "/api/bot/game/sent1/resign"]
+    assert paths.count("/api/challenge/maia1") == 1
+
+
+def test_nothing_is_sent_while_the_page_cannot_be_seen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def blind(_: LichessWindow) -> None:
+        raise ScreenError("no window")
+
+    monkeypatch.setattr(LichessWindow, "require", blind)
+    log: list[httpx.Request] = []
+    config = BotConfig(AgentSettings(), opponent="maia1")
+    with pytest.raises(ScreenError):
+        LichessBot(client(challenge_server(log)), config, tmp_path / "run").run()
+    assert all(r.method == "GET" for r in log)
+
+
+class FakeReader(VisionReader):
+    """Reads the given placements one after another."""
+
+    def __init__(self, *placements: str) -> None:
+        self._placements = list(placements)
+
+    def read(self, image: np.ndarray[Any, Any]) -> Observation:
+        return Observation(self._placements.pop(0), 1.0)
+
+
+def test_waits_for_the_page_of_this_game() -> None:
+    api = client(lambda _: httpx.Response(200, json={}))
+    feed = feed_with(api, full_game("e2e4"))
+    adapter = LichessAdapter(api, feed, LichessWindow(), sleep=lambda _: None)
+    adapter.capture = lambda: np.zeros((8, 8, 3), np.uint8)  # type: ignore[method-assign]
+    assert adapter.url == "https://lichess.org/game1/white"
+    reader = FakeReader(chess.STARTING_BOARD_FEN, feed.board.board_fen(), "never read")
+    adapter.wait_until_shown(reader)
+    assert reader._placements == ["never read"]
+    with pytest.raises(ScreenError, match="game1/white"):
+        adapter.wait_until_shown(reader, seconds=0)
 
 
 def test_the_bot_says_that_it_is_a_program() -> None:

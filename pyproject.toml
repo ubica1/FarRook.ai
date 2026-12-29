@@ -26,6 +26,7 @@ dependencies = [
   "opencv-python-headless>=5.1.0.95",
   "playwright>=1.66.1",
   "pydantic>=2.14.4",
+  "pyobjc-framework-quartz>=11 ; sys_platform == 'darwin'",
   "torch>=2.6",
   "truststore>=0.10",
   "uvicorn>=0.58.0",
@@ -79,7 +80,7 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests", "scripts"]
 
 [[tool.mypy.overrides]]
-module = "maia3.*"
+module = ["maia3.*", "Quartz"]
 ignore_missing_imports = true
 follow_untyped_imports = false
 

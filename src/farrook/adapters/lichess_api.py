@@ -171,6 +171,10 @@ class LichessClient:
         """Win a game that the opponent has left."""
         self._request("POST", f"/api/bot/game/{game}/claim-victory")
 
+    def abort(self, game: str) -> None:
+        """End a game without a result; possible only in its first moves."""
+        self._request("POST", f"/api/bot/game/{game}/abort")
+
     def resign(self, game: str) -> None:
         """Resign a game."""
         self._request("POST", f"/api/bot/game/{game}/resign")

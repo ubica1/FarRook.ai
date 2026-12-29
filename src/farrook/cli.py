@@ -109,6 +109,11 @@ def _build_parser() -> argparse.ArgumentParser:
     lichess.add_argument("--nodes", type=_positive, default=100_000)
     lichess.add_argument("--seed", type=int, default=1)
     lichess.add_argument("--out", type=Path, help="new folder (default: runs/lichess-<time>)")
+    lichess.add_argument(
+        "--check-screen",
+        action="store_true",
+        help="only read the Lichess board now on the screen; needs no account",
+    )
     panel = commands.add_parser(
         "panel",
         help="open the web panel",
@@ -188,9 +193,47 @@ def _play(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _check_screen() -> int:
+    """Read the Lichess page on the screen once and print what was seen."""
+    import cv2
+
+    from farrook.adapters.screen import LichessWindow, ScreenError
+    from farrook.agent import VisionReader
+    from farrook.vision import BoardRecognizer
+
+    window = LichessWindow()
+    try:
+        window.require()
+        reader = VisionReader(BoardRecognizer())
+        started = time.perf_counter()
+        image = window.capture()
+        taken = time.perf_counter() - started
+    except ScreenError as error:
+        print(error, file=sys.stderr)
+        return 1
+    if image is None:
+        print("The page disappeared while it was photographed.", file=sys.stderr)
+        return 1
+    seen = reader.read(image)
+    if reader.last is None:
+        path = Path("runs") / time.strftime("screen-%Y%m%d-%H%M%S.png")
+        path.parent.mkdir(exist_ok=True)
+        cv2.imwrite(str(path), image)
+        print(f"No board was recognised. The picture of the window: {path}", file=sys.stderr)
+        return 1
+    side = "black" if reader.last.flipped else "white"
+    print(f"{seen.placement}\n{side} at the bottom, least certain square {seen.confidence:.3f}")
+    print(f"picture {taken:.2f} s, first reading {time.perf_counter() - started - taken:.2f} s")
+    return 0
+
+
 def _lichess(args: argparse.Namespace) -> int:
+    if args.check_screen:
+        return _check_screen()
     from farrook.adapters.lichess_api import LichessClient, LichessError, read_token
-    from farrook.lichessbot import BotConfig, BotResult, LichessBot
+    from farrook.adapters.screen import ScreenError
+    from farrook.agent import Status
+    from farrook.lichessbot import OPEN_PAGE, BotConfig, BotResult, LichessBot
     from farrook.paths import maia_weights_path, stockfish_path
 
     settings = _settings(args.preset, args.elo, args.accuracy, args.model)
@@ -205,6 +248,10 @@ def _lichess(args: argparse.Namespace) -> int:
             f"{result.recoveries} recoveries" + (f"  {result.error}" if result.error else ""),
             flush=True,
         )
+
+    def tell(status: Status) -> None:
+        if status.stage == OPEN_PAGE:
+            print(f"Open this page in your browser now: {status.message}", flush=True)
 
     try:
         config = BotConfig(
@@ -228,8 +275,8 @@ def _lichess(args: argparse.Namespace) -> int:
                 f"Challenging {args.challenge}" if args.challenge else "Waiting for challenges"
             )
             print(f"{waiting}. Press Ctrl+C to stop.", flush=True)
-            LichessBot(client, config, out, on_result=show).run()
-    except LichessError as error:
+            LichessBot(client, config, out, on_status=tell, on_result=show).run()
+    except (LichessError, ScreenError) as error:
         print(error, file=sys.stderr)
         return 1
     print(f"Saved to {out}")
