@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "farrook"
-version = "0.4.0"
+version = "0.5.0"
 description = "Autonomous chess agent that plays human-like moves at a chosen rating, accuracy and style."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,6 +19,8 @@ classifiers = [
 ]
 dependencies = [
   "chess>=1.11",
+  "fastapi>=0.170.1",
+  "httpx>=0.29.0",
   "maia3",
   "numpy>=2",
   "opencv-python-headless>=5.1.0.95",
@@ -26,6 +28,7 @@ dependencies = [
   "pydantic>=2.14.4",
   "torch>=2.6",
   "truststore>=0.10",
+  "uvicorn>=0.58.0",
 ]
 
 [project.urls]

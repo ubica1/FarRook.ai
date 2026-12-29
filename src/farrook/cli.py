@@ -5,8 +5,14 @@ import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from farrook import __version__
+
+if TYPE_CHECKING:
+    from farrook.policy import AgentSettings
+
+PRESETS = ("human", "attacker", "positional", "max_strength")
 
 
 def _positive(text: str) -> int:
@@ -36,7 +42,7 @@ def _build_parser() -> argparse.ArgumentParser:
         selfplay.add_argument(f"--elo-{side}", type=int, default=1500, help=f"{label} agent rating")
         selfplay.add_argument(
             f"--preset-{side}",
-            choices=("human", "attacker", "positional", "max_strength"),
+            choices=PRESETS,
             default="human",
             help=f"{label} agent preset",
         )
@@ -58,43 +64,109 @@ def _build_parser() -> argparse.ArgumentParser:
     selfplay.add_argument("--seed", type=int, default=1)
     selfplay.add_argument("--workers", type=_positive, default=4)
     selfplay.add_argument("--out", type=Path, help="new folder (default: runs/selfplay-<time>)")
+    play = commands.add_parser(
+        "play",
+        help="play on the local web board: the agent sees screenshots and clicks",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    play.add_argument("--games", type=_positive, default=1)
+    play.add_argument("--elo", type=int, default=1500, help="agent rating")
+    play.add_argument("--preset", choices=PRESETS, default="human", help="agent preset")
+    play.add_argument("--accuracy", type=_accuracy, default="auto", help="0-100 or auto")
+    play.add_argument("--color", choices=("white", "black"), default="white", help="first game")
+    play.add_argument(
+        "--opponent",
+        default="human",
+        help="human (you, in a browser) or the rating of a second agent",
+    )
+    play.add_argument("--pace", type=float, default=1.0, help="1: human-like pauses, 0: none")
+    play.add_argument("--show", action="store_true", help="show the browser the agent uses")
+    play.add_argument("--port", type=int, default=0, help="0: any free port")
+    play.add_argument("--model", choices=("maia3-5m", "maia3-23m"), default="maia3-5m")
+    play.add_argument("--nodes", type=_positive, default=100_000)
+    play.add_argument("--seed", type=int, default=1)
+    play.add_argument("--out", type=Path, help="new folder (default: runs/local-<time>)")
     return parser
+
+
+def _settings(preset: str, elo: int, accuracy: float | str, model: str) -> "AgentSettings":
+    """Build and check the settings of one agent; print warnings about unusual choices."""
+    import warnings
+
+    from farrook.engine.maia import SUPPORTED_ELO
+    from farrook.policy import load_preset, resolve_beta
+
+    settings = load_preset(preset, elo=elo, accuracy=accuracy)
+    if settings.engine == "maia" and settings.elo not in SUPPORTED_ELO:
+        print(
+            f"Warning: Maia-3 has little training data for rating {settings.elo}.", file=sys.stderr
+        )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        resolve_beta(settings, model)
+    for warning in caught:
+        print(f"Warning: {warning.message}", file=sys.stderr)
+    return settings
+
+
+def _play(args: argparse.Namespace) -> int:
+    import webbrowser
+
+    import chess
+
+    from farrook.localplay import LocalPlayConfig, play_local
+    from farrook.paths import maia_weights_path, stockfish_path
+
+    settings = _settings(args.preset, args.elo, args.accuracy, args.model)
+    human = args.opponent == "human"
+    opponent = None if human else _settings("human", int(args.opponent), "auto", args.model)
+    maia_weights_path(args.model)
+    stockfish_path()
+    color = args.color == "white"
+    config = LocalPlayConfig(
+        settings=settings,
+        opponent=opponent,
+        games=args.games,
+        color=color,
+        model=args.model,
+        nodes=args.nodes,
+        seed=args.seed,
+        pace=args.pace,
+        port=args.port,
+        headless=not args.show,
+    )
+    out = args.out or Path("runs") / time.strftime("local-%Y%m%d-%H%M%S")
+
+    def ready(url: str) -> None:
+        page = f"{url}?side={'black' if color == chess.WHITE else 'white'}"
+        print(f"Board: {page}")
+        if human:
+            webbrowser.open(page)
+
+    failed = 0
+    for result in play_local(config, out, on_ready=ready):
+        failed += bool(result.error) or not result.matches_server
+        print(
+            f"[{result.number + 1}/{config.games}] {chess.COLOR_NAMES[result.color]:5} "
+            f"{result.result:7} {result.plies:3} plies  {result.termination}  "
+            f"{result.retries} retries  {result.seconds:.0f} s"
+            + ("" if result.matches_server else "  DIFFERS FROM THE SERVER")
+            + (f"  {result.error}" if result.error else ""),
+            flush=True,
+        )
+    print(f"{config.games - failed} of {config.games} games without problems. Saved to {out}")
+    return 1 if failed else 0
 
 
 def _selfplay(args: argparse.Namespace) -> int:
     # Imported here so that --help and --version stay fast.
-    import warnings
-
-    from pydantic import ValidationError
-
-    from farrook.engine.maia import SUPPORTED_ELO
-    from farrook.paths import MissingAssetError, maia_weights_path, stockfish_path
-    from farrook.policy import load_preset, resolve_beta
+    from farrook.paths import maia_weights_path, stockfish_path
     from farrook.selfplay import SelfPlayConfig, run_batch
 
-    try:
-        side_a = load_preset(args.preset_a, elo=args.elo_a, accuracy=args.accuracy_a)
-        side_b = load_preset(args.preset_b, elo=args.elo_b, accuracy=args.accuracy_b)
-    except ValidationError as error:
-        for problem in error.errors():
-            print(f"{problem['loc'][0]}: {problem['msg']}", file=sys.stderr)
-        return 2
-    for side in (side_a, side_b):
-        if side.engine == "maia" and side.elo not in SUPPORTED_ELO:
-            print(
-                f"Warning: Maia-3 has little training data for rating {side.elo}.", file=sys.stderr
-            )
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            resolve_beta(side, args.model)
-        for warning in caught:
-            print(f"Warning: {warning.message}", file=sys.stderr)
-    try:
-        maia_weights_path(args.model)
-        stockfish_path()
-    except MissingAssetError as error:
-        print(error, file=sys.stderr)
-        return 1
+    side_a = _settings(args.preset_a, args.elo_a, args.accuracy_a, args.model)
+    side_b = _settings(args.preset_b, args.elo_b, args.accuracy_b, args.model)
+    maia_weights_path(args.model)
+    stockfish_path()
     out = args.out or Path("runs") / time.strftime("selfplay-%Y%m%d-%H%M%S")
     config = SelfPlayConfig(
         games=args.games,
@@ -130,7 +202,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the FarRook command line and return the process exit code."""
     parser = _build_parser()
     args = parser.parse_args(argv)
-    if args.command == "selfplay":
-        return _selfplay(args)
-    parser.print_help()
-    return 0
+    commands = {"selfplay": _selfplay, "play": _play}
+    if args.command not in commands:
+        parser.print_help()
+        return 0
+    # Imported here so that --help and --version stay fast.
+    from pydantic import ValidationError
+
+    from farrook.paths import MissingAssetError
+
+    try:
+        return commands[args.command](args)
+    except ValidationError as error:
+        for problem in error.errors():
+            print(f"{problem['loc'][0]}: {problem['msg']}", file=sys.stderr)
+        return 2
+    except MissingAssetError as error:
+        print(error, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Stopped.", file=sys.stderr)
+        return 130

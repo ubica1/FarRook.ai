@@ -36,11 +36,14 @@ class GameTracker:
         """Number of half-moves played since the tracker's first position."""
         return len(self._board.move_stack)
 
-    def explain(self, placement: str, max_plies: int = 2) -> list[chess.Move]:
+    def explain(
+        self, placement: str, max_plies: int = 2, *, first: chess.Move | None = None
+    ) -> list[chess.Move]:
         """Return the legal moves that lead to ``placement`` without applying them.
 
         The shortest explanation wins; an unchanged placement gives an empty list. Two half-moves
         are allowed by default because the opponent may answer before the next picture is taken.
+        ``first`` is a move already sent to the board: other first moves are not considered.
         """
         wanted = chess.BaseBoard(placement).board_fen()
         if wanted == self.placement:
@@ -54,6 +57,8 @@ class GameTracker:
                 for move in line:
                     board.push(move)
                 for move in board.legal_moves:
+                    if not line and first is not None and move != first:
+                        continue
                     board.push(move)
                     longer.append([*line, move])
                     if board.board_fen() == wanted:
@@ -69,9 +74,11 @@ class GameTracker:
             f"No legal sequence of up to {max_plies} half-moves explains the placement."
         )
 
-    def observe(self, placement: str, max_plies: int = 2) -> list[chess.Move]:
+    def observe(
+        self, placement: str, max_plies: int = 2, *, first: chess.Move | None = None
+    ) -> list[chess.Move]:
         """Apply the moves that explain ``placement`` and return them."""
-        moves = self.explain(placement, max_plies)
+        moves = self.explain(placement, max_plies, first=first)
         for move in moves:
             self._board.push(move)
         return moves
@@ -81,3 +88,7 @@ class GameTracker:
         if move not in self._board.legal_moves:
             raise ValueError(f"Illegal move: {move.uci()}")
         self._board.push(move)
+
+    def reset(self, board: chess.Board) -> None:
+        """Replace the state with one from a reliable source."""
+        self._board = board.copy()

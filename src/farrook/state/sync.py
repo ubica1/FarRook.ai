@@ -45,8 +45,11 @@ class Synchronizer:
         self._interval = interval
         self._sleep = sleep
 
-    def update(self, *, max_plies: int = 2) -> list[chess.Move]:
-        """Read the board and return the new moves; an unchanged board gives an empty list."""
+    def update(self, *, max_plies: int = 2, first: chess.Move | None = None) -> list[chess.Move]:
+        """Read the board and return the new moves; an unchanged board gives an empty list.
+
+        ``first`` is a move that was just sent to the board, if any.
+        """
         previous: str | None = None
         reason = "no observation"
         failures = 0
@@ -65,7 +68,7 @@ class Synchronizer:
                 reason = "the board keeps changing"
             else:
                 try:
-                    return self.tracker.observe(seen.placement, max_plies)
+                    return self.tracker.observe(seen.placement, max_plies, first=first)
                 except (UnexplainedPlacementError, AmbiguousPlacementError) as error:
                     previous = None
                     reason = str(error)
