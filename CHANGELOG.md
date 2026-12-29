@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `farrook lichess --challenge BOT` sends casual challenges to other bots, and `--open-page` opens each game
+  in the usual browser. The first real game was played against maia1.
+- `farrook lichess --check-screen` reads the Lichess board now on the screen.
+- A timeline file for every Lichess game with the delay of the page.
+
+### Changed
+
+- The Lichess board is read from the user's browser window (macOS only). Lichess shows a security check to
+  automated browsers, and FarRook does not work around it.
+
+### Fixed
+
+- A Lichess game that cannot be continued is aborted or resigned instead of being abandoned.
+- The agent stops at once when the opponent ends the game.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added

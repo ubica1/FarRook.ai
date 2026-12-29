@@ -86,8 +86,11 @@ class LichessWindow:
     def __init__(self, *names: str) -> None:
         self._names = names
 
-    def require(self) -> None:
-        """Raise :class:`ScreenError` unless a page of Lichess can be seen."""
+    def require(self, *, opened: bool = True) -> None:
+        """Raise :class:`ScreenError` unless a page of Lichess can be seen.
+
+        With ``opened=False`` the page may still be missing, because it will be opened later.
+        """
         if sys.platform != "darwin":
             raise ScreenError("Reading Lichess from the screen works only on macOS so far.")
         if not allowed():
@@ -96,7 +99,7 @@ class LichessWindow:
                 "Privacy & Security, Screen & System Audio Recording, then restart the program "
                 "that FarRook runs in."
             )
-        if self._find() is None:
+        if opened and self._find() is None:
             raise ScreenError(
                 f"No window with {SITE} is on the screen. Open any page of {SITE} in your browser "
                 "and keep its window visible."

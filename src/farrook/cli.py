@@ -274,6 +274,7 @@ def _lichess(args: argparse.Namespace) -> int:
             base=args.minutes * 60,
             increment=args.increment,
             color=args.color,
+            opens_page=args.open_page,
         )
     except ValueError as error:
         print(error, file=sys.stderr)

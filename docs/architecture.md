@@ -129,8 +129,15 @@ Lichess.
 ## Lichess
 
 - The agent refuses to start unless the API reports the `BOT` title.
-- The position is read from the public game page, opened without an account. The page is never clicked;
-  moves go through the Bot API only.
+- Lichess answers an automated browser with a security check. FarRook does not work around it: the game
+  page is open in the user's own browser, and the agent photographs that window (macOS only). The page is
+  never clicked; moves go through the Bot API only.
+- Only a window whose title names `lichess.org` is photographed. The title is checked before and after
+  every picture, so another tab in the same window is not kept. Pictures stay in memory, except for
+  misread boards, which are saved to the ignored `runs/` folder.
+- If the page disappears during a game, the agent continues from the API stream and counts a recovery.
+- A game that cannot be continued is aborted or resigned, so the opponent does not have to wait.
+- The bot sends challenges to BOT accounts only, and always casual ones.
 - A move is sent once. If the connection breaks while sending, the stream shows whether it arrived.
 - Only casual games with a clock of 2 to 30 minutes are accepted by default; `--rated` allows rated ones.
 - The bot introduces itself in the chat as a program and names Maia-3 and Stockfish.

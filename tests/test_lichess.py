@@ -424,7 +424,7 @@ def test_a_failed_game_is_not_abandoned(tmp_path: Path) -> None:
 def test_nothing_is_sent_while_the_page_cannot_be_seen(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def blind(_: LichessWindow) -> None:
+    def blind(_: LichessWindow, *, opened: bool = True) -> None:
         raise ScreenError("no window")
 
     monkeypatch.setattr(LichessWindow, "require", blind)

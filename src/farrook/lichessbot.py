@@ -59,6 +59,8 @@ class BotConfig:
     base: int = 300
     increment: int = 3
     color: str = "random"
+    # The program opens the game page itself, so no page has to be on the screen before a game.
+    opens_page: bool = False
 
     def __post_init__(self) -> None:
         if self.opponent is None:
@@ -179,7 +181,7 @@ class LichessBot:
         if opponent and self._client.title(opponent) != "BOT":
             raise LichessError(f"{opponent} is not a BOT account. FarRook challenges only bots.")
         if self._play == self._play_game:
-            LichessWindow().require()
+            LichessWindow().require(opened=not self._config.opens_page)
         self._log = GameLog(self._out)
         if self._play == self._play_game:
             # Loaded before the first challenge, so that no game waits for it.
@@ -267,7 +269,7 @@ class LichessBot:
         try:
             if reason is None and self._play == self._play_game:
                 try:
-                    LichessWindow().require()
+                    LichessWindow().require(opened=not self._config.opens_page)
                 except ScreenError:
                     reason = "later"
             if reason:

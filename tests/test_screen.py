@@ -62,3 +62,13 @@ def test_problems_are_explained(
     monkeypatch.setattr(screen, "list_windows", list)
     with pytest.raises(ScreenError, match=message):
         LichessWindow().require()
+
+
+def test_a_page_that_opens_later_may_be_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setattr(screen, "list_windows", list)
+    monkeypatch.setattr(screen, "allowed", lambda: True)
+    LichessWindow().require(opened=False)
+    monkeypatch.setattr(screen, "allowed", lambda: False)
+    with pytest.raises(ScreenError, match="System Settings"):
+        LichessWindow().require(opened=False)

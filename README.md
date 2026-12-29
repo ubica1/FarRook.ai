@@ -10,7 +10,8 @@ the position, picks a human-like move for a chosen rating, accuracy and style, p
 the result.
 
 > **Status: pre-alpha.** The agent plays with a chosen rating, accuracy and style, against itself or on a
-> local web board, which it reads from screenshots and controls with clicks. Lichess play is not ready yet.
+> local web board, which it reads from screenshots and controls with clicks. It has
+> also played its first casual game on Lichess, reading the board from the browser window (macOS only).
 
 ## Quick start
 
@@ -63,7 +64,22 @@ uv run farrook panel
 
 Choose the opponent, rating, accuracy and style, then watch what the agent sees and which moves it considers.
 Pause and stop work at any time. The panel listens on this computer only. Its Lichess mode has not been
-tried in real games yet.
+tried in real games yet; the command below has.
+
+### Lichess
+
+You need an account with the BOT title, its token with the `bot:play` scope in `.env` (see `.env.example`),
+macOS and the trained recogniser. In System Settings, allow the program you start FarRook from to record the
+screen.
+
+```bash
+uv run farrook lichess --check-screen                   # reads the Lichess board now on the screen
+uv run farrook lichess --challenge maia1 --open-page    # one casual 5+3 game against another bot
+uv run farrook lichess --open-page                      # waits for casual challenges
+```
+
+The game page opens in your usual browser. Keep its window visible: the agent reads the board from it and
+moves through the Bot API. Only a window with lichess.org in its title is photographed.
 
 ### Use the recogniser in your code
 
@@ -101,10 +117,20 @@ print(seen.placement, seen.flipped, seen.min_confidence)
 | `--port` | 0 | Port of the board; 0 is any free port |
 | `--model`, `--nodes`, `--seed`, `--out` | as in self-play | As in self-play |
 
+| Option of `farrook lichess` | Default | Meaning |
+| --- | --- | --- |
+| `--challenge` | off | Challenge this BOT account instead of waiting; always casual |
+| `--minutes`, `--increment`, `--color` | 5, 3, `random` | The game of a sent challenge |
+| `--games` | no limit, or 1 with `--challenge` | Stop after this many games |
+| `--open-page` | off | Open each game in your browser; otherwise only its address is printed |
+| `--check-screen` | off | Only read the board on the screen |
+| `--rated` | off | Also accept rated games |
+| `--elo`, `--preset`, `--accuracy`, `--model`, `--nodes`, `--seed`, `--out` | as in self-play | As in self-play |
+
 `farrook panel` has two options: `--port` (8017) and `--no-browser`.
 
 `FARROOK_STOCKFISH` can point to another Stockfish binary, and `FARROOK_HOME` to the folder with
-`engines/` and `models/`. `.env.example` shows the variable the Lichess bot will need.
+`engines/` and `models/`. `.env.example` shows the variable the Lichess bot needs.
 
 ## Measured quality
 
@@ -140,14 +166,15 @@ Details are in [docs/architecture.md](docs/architecture.md).
 - [x] Stage 2: rating, accuracy and style control, move timing
 - [x] Stage 3: board recognition
 - [x] Stage 4: local web board and the full loop
-- [ ] Stage 5: Lichess bot (the code is written and tested on a simulated server; no real games yet)
-- [ ] Stage 6: web panel (ready) and final evaluation (needs Lichess games)
+- [ ] Stage 5: Lichess bot (first casual game played; more games are needed for a rating estimate)
+- [ ] Stage 6: web panel (ready) and final evaluation (needs more Lichess games)
 
 ## Limitations
 
 - Ratings follow the Lichess blitz scale used by Maia-3, not FIDE.
 - Maia-3 has solid training data for ratings 600-2600; outside this range the program warns you.
 - Board recognition works with the piece sets it was trained on; other sets are read with mistakes.
+- Lichess play works only on macOS and needs a visible browser window with the game.
 - Accuracy can only be raised above the level that is natural for a rating, not lowered below it.
 - Accuracy is calibrated for `maia3-5m` and 100,000 nodes. It is an average over games; a single game
   can differ by 10 points or more.
