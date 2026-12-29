@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -37,6 +38,12 @@ def human_range(path: Path) -> dict[str, list[float]]:
     return result
 
 
+def _compact(data: object) -> str:
+    """Format as JSON with every innermost list on one line."""
+    text = json.dumps(data, indent=2)
+    return re.sub(r"\[[^\[\]{}]*\]", lambda m: re.sub(r"\s+", " ", m.group()), text)
+
+
 def main() -> int:
     """Run the measurement, then fit and save the table."""
     parser = argparse.ArgumentParser(
@@ -47,17 +54,20 @@ def main() -> int:
     parser.add_argument("--nodes", type=int, default=100_000)
     parser.add_argument("--workers", type=int, default=7)
     parser.add_argument("--samples", type=Path, default=ROOT / "runs/calibration/samples.csv")
+    parser.add_argument("--fit-only", action="store_true", help="use the samples measured so far")
     parser.add_argument("--data", type=Path, default=ROOT / "data/lichess-2026-11-blitz.pgn")
     args = parser.parse_args()
-    measure_grid(
-        args.samples, model=args.model, games=args.games, nodes=args.nodes, workers=args.workers
-    )
+    if not args.fit_only:
+        measure_grid(
+            args.samples, model=args.model, games=args.games, nodes=args.nodes, workers=args.workers
+        )
     path = ROOT / "configs" / "calibration.json"
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"models": {}}
     data["human"] = human_range(args.data)
     data["models"][args.model] = {"nodes": args.nodes, **fit_table(args.samples, args.model)}
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(data, indent=2))
+    path.write_text(_compact(data) + "\n", encoding="utf-8")
+    print(json.dumps(data["human"]))
+    print(json.dumps(data["models"][args.model]["measured"]))
     return 0
 
 
