@@ -29,8 +29,8 @@ def test_only_a_lichess_window_is_chosen() -> None:
         window(7, "Puzzles \u2022 lichess.org", 1500),
     ]
     assert pick_window(windows, []) == 7
-    assert pick_window(windows, ["farrook-AI"]) == 4
-    assert pick_window(windows, ["someone"]) is None
+    assert pick_window(windows, ["farrook-AI", "someone"]) == 4
+    assert pick_window(windows, ["someone"]) == 7
     assert pick_window(windows[:2], []) is None
 
 

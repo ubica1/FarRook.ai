@@ -26,19 +26,24 @@ class ScreenError(RuntimeError):
     """The page cannot be seen. The message tells the user what to do."""
 
 
-def pick_window(windows: Iterable[Mapping[str, Any]], words: Iterable[str]) -> int | None:
-    """Return the number of the largest ordinary window whose title contains every word."""
-    wanted = [word.casefold() for word in (SITE, *words)]
-    best: tuple[float, int] | None = None
+def pick_window(windows: Iterable[Mapping[str, Any]], names: Iterable[str]) -> int | None:
+    """Return the number of the Lichess window: one that names a player if possible, or the largest.
+
+    A spectator's title names both players, the title of a signed-in player only the opponent.
+    """
+    names = [name.casefold() for name in names]
+    best: tuple[bool, float, int] | None = None
     for window in windows:
         title = str(window.get("kCGWindowName") or "").casefold()
         bounds = window.get("kCGWindowBounds") or {}
         width, height = float(bounds.get("Width", 0)), float(bounds.get("Height", 0))
         if window.get("kCGWindowLayer", 0) != 0 or min(width, height) < MIN_SIDE:
             continue
-        if all(word in title for word in wanted):
-            best = max(best or (0.0, 0), (width * height, int(window["kCGWindowNumber"])))
-    return best[1] if best else None
+        if SITE in title:
+            named = any(name in title for name in names)
+            found = (named, width * height, int(window["kCGWindowNumber"]))
+            best = max(best or found, found)
+    return best[2] if best else None
 
 
 def list_windows() -> list[Mapping[str, Any]]:
@@ -59,9 +64,9 @@ def allowed() -> bool:
 def photograph(window: int) -> Image:
     """Return a picture of one window without its shadow."""
     with tempfile.TemporaryDirectory(prefix="farrook-") as folder:
-        path = Path(folder) / "window.png"
+        path = Path(folder) / "window.bmp"
         subprocess.run(
-            ["/usr/sbin/screencapture", "-x", "-o", "-a", f"-l{window}", str(path)],
+            ["/usr/sbin/screencapture", "-x", "-o", "-a", "-t", "bmp", f"-l{window}", str(path)],
             check=False,
             capture_output=True,
             timeout=10,
@@ -78,8 +83,8 @@ def photograph(window: int) -> Image:
 class LichessWindow:
     """The browser window with Lichess, found again for every picture."""
 
-    def __init__(self, *words: str) -> None:
-        self._words = words
+    def __init__(self, *names: str) -> None:
+        self._names = names
 
     def require(self) -> None:
         """Raise :class:`ScreenError` unless a page of Lichess can be seen."""
@@ -107,4 +112,4 @@ class LichessWindow:
         return image if self._find() == window else None
 
     def _find(self) -> int | None:
-        return pick_window(list_windows(), self._words)
+        return pick_window(list_windows(), self._names)

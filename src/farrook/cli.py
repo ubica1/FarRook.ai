@@ -110,6 +110,11 @@ def _build_parser() -> argparse.ArgumentParser:
     lichess.add_argument("--seed", type=int, default=1)
     lichess.add_argument("--out", type=Path, help="new folder (default: runs/lichess-<time>)")
     lichess.add_argument(
+        "--open-page",
+        action="store_true",
+        help="open each game in your usual browser instead of printing its address only",
+    )
+    lichess.add_argument(
         "--check-screen",
         action="store_true",
         help="only read the Lichess board now on the screen; needs no account",
@@ -230,6 +235,8 @@ def _check_screen() -> int:
 def _lichess(args: argparse.Namespace) -> int:
     if args.check_screen:
         return _check_screen()
+    import webbrowser
+
     from farrook.adapters.lichess_api import LichessClient, LichessError, read_token
     from farrook.adapters.screen import ScreenError
     from farrook.agent import Status
@@ -252,6 +259,8 @@ def _lichess(args: argparse.Namespace) -> int:
     def tell(status: Status) -> None:
         if status.stage == OPEN_PAGE:
             print(f"Open this page in your browser now: {status.message}", flush=True)
+            if args.open_page:
+                webbrowser.open(status.message)
 
     try:
         config = BotConfig(

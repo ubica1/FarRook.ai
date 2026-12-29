@@ -178,7 +178,6 @@ class LichessBot:
         opponent = self._config.opponent
         if opponent and self._client.title(opponent) != "BOT":
             raise LichessError(f"{opponent} is not a BOT account. FarRook challenges only bots.")
-        self._window = LichessWindow(self._name)
         if self._play == self._play_game:
             LichessWindow().require()
         self._log = GameLog(self._out)
@@ -325,7 +324,8 @@ class LichessBot:
             )
             reader = VisionReader(self._recognizer, flipped=feed.color == chess.BLACK)
             error = ""
-            adapter = LichessAdapter(self._client, feed, self._window, sleep=self._control.sleep)
+            window = LichessWindow(self._name, feed.opponent)
+            adapter = LichessAdapter(self._client, feed, window, sleep=self._control.sleep)
             self._on_status(Status(OPEN_PAGE, feed.board, feed.color, message=adapter.url))
             adapter.wait_until_shown(reader)
             with Timeline(self._out / f"timeline-{game}.csv", feed, adapter.capture) as timeline:

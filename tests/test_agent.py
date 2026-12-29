@@ -48,7 +48,8 @@ class FakeBoard:
         return True
 
     def game_over(self) -> bool:
-        return self.ended
+        # A test may announce the end in advance; it comes after the agent's move.
+        return self.ended and bool(self.sent) and self.board.ply() > 0
 
 
 class FakeReader(VisionReader):
@@ -155,12 +156,31 @@ def test_gives_up_when_the_board_never_accepts() -> None:
         make_agent(board, ["e2e4"]).run()
 
 
+def test_stops_at_once_when_the_opponent_ends_the_game() -> None:
+    board = FakeBoard(["e7e5"])
+
+    def play(move: chess.Move) -> None:
+        board.sent.append(move.uci())
+        board.ended = True
+        raise MoveRejectedError("The game is over.")
+
+    board.board.push_uci("e2e4")
+    board.play = play  # type: ignore[method-assign]
+    agent = make_agent(board, ["e7e6"], flipped=True)
+    assert agent.run() is None
+    assert board.sent == ["e7e6"]
+    assert agent.retries == 0
+
+
 def test_similar_moves_are_told_apart_by_the_move_that_was_sent() -> None:
     """e2e3 dxe3 and e2e4 dxe3 e.p. leave the same pieces on the board."""
     start = chess.Board("4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1")
     board = FakeBoard(["d4e3"], start)
-    agent = make_agent(board, ["e2e4", "e1e2"], start=start)
-    board.ended = True
+
+    def end_after_two(_: Status) -> None:
+        board.ended = len(board.sent) == 2
+
+    agent = make_agent(board, ["e2e4", "e1e2"], start=start, on_status=end_after_two)
     agent.run()
     assert [m.uci() for m in agent.tracker.board.move_stack] == ["e2e4", "d4e3", "e1e2"]
 
