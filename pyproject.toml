@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "farrook"
-version = "0.2.0"
+version = "0.3.0"
 description = "Autonomous chess agent that plays human-like moves at a chosen rating, accuracy and style."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,6 +21,7 @@ dependencies = [
   "chess>=1.11",
   "maia3",
   "numpy>=2",
+  "pydantic>=2.14.4",
   "torch>=2.6",
   "truststore>=0.10",
 ]
@@ -33,7 +34,13 @@ Changelog = "https://github.com/ubica1/FarRook.ai/blob/main/CHANGELOG.md"
 farrook = "farrook.cli:main"
 
 [dependency-groups]
-dev = ["mypy>=1.15", "pre-commit>=4", "pytest>=8", "ruff>=0.11"]
+dev = [
+    "mypy>=1.15",
+    "pre-commit>=4",
+    "pytest>=8",
+    "ruff>=0.11",
+    "zstandard>=0.26.0",
+]
 
 [tool.uv]
 # Maia-3 asks for "python-chess", the old name of "chess". Both install into the same folder, so
@@ -63,12 +70,18 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "PT", "RUF"]
 
 [tool.mypy]
 strict = true
+plugins = ["pydantic.mypy"]
 files = ["src", "tests", "scripts"]
 
 [[tool.mypy.overrides]]
 module = "maia3.*"
 ignore_missing_imports = true
 follow_untyped_imports = false
+
+[[tool.mypy.overrides]]
+# PyTorch leaves some of its functions untyped.
+module = "fit_timing"
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

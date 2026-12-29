@@ -24,7 +24,7 @@ def test_no_arguments_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_selfplay_rejects_an_impossible_rating(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["selfplay", "--elo-a", "9000"]) == 2
-    assert "outside" in capsys.readouterr().err
+    assert "elo: Input should be less than or equal to 5000" in capsys.readouterr().err
 
 
 def test_selfplay_explains_missing_downloads(

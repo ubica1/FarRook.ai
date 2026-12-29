@@ -40,3 +40,12 @@ def maia_weights_path(model: str) -> Path:
     if path.is_file():
         return path
     raise MissingAssetError(f"Weights for {model} were not found. {_HINT}")
+
+
+def config_path(name: str) -> Path:
+    """Find a file in ``configs/``: under :func:`home`, then in the source checkout."""
+    for root in (home(), Path(__file__).resolve().parents[2]):
+        path = root / "configs" / name
+        if path.is_file():
+            return path
+    raise MissingAssetError(f"configs/{name} was not found. Run from the repository root.")

@@ -1,0 +1,32 @@
+# Style features (see src/farrook/policy/style.py). All are changes caused by the move, from the
+# mover's side.
+
+# Standard deviations over 106,309 legal moves from Lichess blitz games of November 2026, rounded.
+# Rare features have a floor of 0.5, so that a single check or outpost does not dominate the score.
+[scales]
+king_pressure = 3.0
+check = 0.5
+sacrifice = 2.0
+open_lines = 0.5
+activity = 3.5
+keeps_queens = 0.5
+pawn_structure = 0.5
+king_safety = 0.75
+outposts = 0.5
+space = 0.5
+restriction = 1.5
+trades = 0.5
+
+[weights]
+king_pressure = 1.0
+check = 0.6
+sacrifice = 0.8
+open_lines = 0.8
+activity = 0.5
+keeps_queens = 0.8
+pawn_structure = 0.8
+king_safety = 0.8
+outposts = 0.8
+space = 0.6
+restriction = 0.6
+trades = 0.8

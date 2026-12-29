@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- Move choice by rating, accuracy, style and largest allowed loss, with four presets.
+- Accuracy calibration on the Lichess scale, with warnings about unreachable or unusual targets.
+- Attacking and positional style features with configurable weights.
+- Thinking-time model fitted on Lichess blitz games.
+- Scripts that download Lichess games, calibrate accuracy, fit timing and run the quality checks.
+
+### Changed
+
+- Self-play options: presets and accuracy for each side. Stockfish is now always used.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
@@ -29,6 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - License changed from MIT to AGPL-3.0-or-later for compatibility with Maia-3 and python-chess.
 
-[Unreleased]: https://github.com/ubica1/FarRook.ai/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ubica1/FarRook.ai/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ubica1/FarRook.ai/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ubica1/FarRook.ai/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ubica1/FarRook.ai/releases/tag/v0.1.0

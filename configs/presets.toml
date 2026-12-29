@@ -1,0 +1,14 @@
+# Presets change only the listed settings; everything else keeps its default.
+
+[human]
+
+[attacker]
+style = 1.0
+style_strength = 0.5
+
+[positional]
+style = -1.0
+style_strength = 0.5
+
+[max_strength]
+engine = "stockfish"

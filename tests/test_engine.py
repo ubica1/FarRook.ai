@@ -9,7 +9,6 @@ import chess.engine
 import pytest
 
 from farrook.engine import EngineFailure, MaiaModel, MaiaQuery, StockfishEvaluator, win_percent
-from farrook.policy import MaiaPlayer
 
 
 @pytest.mark.parametrize(
@@ -153,19 +152,3 @@ def test_maia_matches_the_official_uci_engine(maia: MaiaModel) -> None:
             board.push(rng.choices(list(policy), weights=list(policy.values()))[0])
             if board.is_game_over():
                 break
-
-
-@pytest.mark.engines
-def test_player_is_reproducible_and_logs_losses(
-    maia: MaiaModel, stockfish: StockfishEvaluator
-) -> None:
-    def decide() -> tuple[chess.Move, list[float | None]]:
-        player = MaiaPlayer(maia, elo=1500, oppo_elo=1500, rng=random.Random(3), judge=stockfish)
-        decision = player.choose(chess.Board())
-        assert decision.move in [c.move for c in decision.candidates]
-        return decision.move, [c.loss for c in decision.candidates]
-
-    with stockfish:
-        first = decide()
-        assert decide() == first
-    assert all(loss is not None and loss >= 0 for loss in first[1])
