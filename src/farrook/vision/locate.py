@@ -53,7 +53,10 @@ def _crossings(gray: Floats, reach: int) -> Floats:
     # Both light squares must be lighter than both dark ones; an ordinary edge gives zero.
     light = np.minimum(first, second) - np.maximum(third, fourth)
     dark = np.minimum(third, fourth) - np.maximum(first, second)
-    return np.tanh((np.maximum(light, 0) - np.maximum(dark, 0)) / _CONTRAST).astype(np.float32)
+    contrast: Floats = np.tanh((np.maximum(light, 0) - np.maximum(dark, 0)) / _CONTRAST).astype(
+        np.float32
+    )
+    return contrast
 
 
 def _lattice(response: Floats, cell: float) -> tuple[float, int, int]:
