@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FarRook local board</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --light: #f0d9b5; --dark: #b58863; --cell: min(11vh, 11vw, 84px); }
+  body { margin: 0; min-height: 100vh; display: flex; flex-wrap: wrap; gap: 24px; padding: 24px;
+         box-sizing: border-box; background: #1f2124; color: #e8e6e3;
+         font: 16px/1.4 system-ui, sans-serif; }
+  #board { position: relative; width: calc(8 * var(--cell)); height: calc(8 * var(--cell));
+           user-select: none; flex: none; }
+  .square { position: absolute; width: var(--cell); height: var(--cell); }
+  .light { background: var(--light); color: var(--dark); }
+  .dark { background: var(--dark); color: var(--light); }
+  .last::before { content: ""; position: absolute; inset: 0; background: rgba(155, 199, 0, .41); }
+  .selected::before { content: ""; position: absolute; inset: 0; background: rgba(20, 85, 30, .5); }
+  .check::before { content: ""; position: absolute; inset: 0;
+    background: radial-gradient(circle, red 0%, #e70000 25%, rgba(169, 0, 0, 0) 89%); }
+  .label { position: absolute; font-size: calc(var(--cell) * .17); font-weight: 600; }
+  .file { left: 4%; bottom: 0; }
+  .rank { right: 4%; top: 2%; }
+  .piece { position: absolute; width: var(--cell); height: var(--cell); pointer-events: none;
+           transition: left .18s, top .18s; z-index: 2; }
+  .dot { position: absolute; width: var(--cell); height: var(--cell); z-index: 3;
+         pointer-events: none;
+         background: radial-gradient(rgba(20, 85, 30, .5) 19%, transparent 20%); }
+  .choice { position: absolute; width: var(--cell); height: var(--cell); z-index: 5;
+            background: #ddd; border: 0; padding: 0; cursor: pointer; }
+  .choice img { width: 100%; height: 100%; display: block; }
+  aside { min-width: 220px; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  #moves { max-width: 320px; color: #b8b5b0; }
+</style>
+</head>
+<body>
+<div id="board" aria-label="Chess board"></div>
+<aside>
+  <h1>FarRook local board</h1>
+  <p id="status" role="status" data-turn="" data-over="">Loading…</p>
+  <p id="moves"></p>
+</aside>
+<script>
+"use strict";
+const query = new URLSearchParams(location.search);
+const flipped = query.get("side") === "black";
+const colours = { brown: ["#f0d9b5", "#b58863"], blue: ["#dee3e6", "#8ca2ad"],
+                  green: ["#ffffdd", "#86a666"], purple: ["#9f90b0", "#7d4a8d"] };
+const theme = colours[query.get("theme")] || colours.brown;
+document.documentElement.style.setProperty("--light", theme[0]);
+document.documentElement.style.setProperty("--dark", theme[1]);
+
+const board = document.getElementById("board");
+const statusLine = document.getElementById("status");
+const squares = {};
+let pieces = {};          // square -> image
+let state = null;
+let selected = null;
+let dialog = [];
+
+const place = (element, square) => {
+  let column = square.charCodeAt(0) - 97, row = 8 - Number(square[1]);
+  if (flipped) { column = 7 - column; row = 7 - row; }
+  element.style.left = `calc(${column} * var(--cell))`;
+  element.style.top = `calc(${row} * var(--cell))`;
+};
+
+for (let rank = 1; rank <= 8; rank++) {
+  for (let file = 0; file < 8; file++) {
+    const name = "abcdefgh"[file] + rank;
+    const square = document.createElement("div");
+    square.className = "square " + ((file + rank) % 2 ? "dark" : "light");
+    square.dataset.square = name;
+    if (rank === (flipped ? 8 : 1)) square.insertAdjacentHTML("beforeend", `<span class="label file">${name[0]}</span>`);
+    if (file === (flipped ? 0 : 7)) square.insertAdjacentHTML("beforeend", `<span class="label rank">${rank}</span>`);
+    square.addEventListener("click", () => click(name));
+    place(square, name);
+    board.append(square);
+    squares[name] = square;
+  }
+}
+
+function newPiece(code, square) {
+  const image = new Image();
+  image.className = "piece";
+  image.src = `/pieces/${code}.svg`;
+  image.dataset.code = code;
+  image.alt = code;
+  place(image, square);
+  board.append(image);
+  return image;
+}
+
+function draw(next) {
+  // Reuse the images so that moved pieces slide instead of jumping.
+  const free = [];
+  const kept = {};
+  for (const [square, image] of Object.entries(pieces)) {
+    if (next.pieces[square] === image.dataset.code) kept[square] = image;
+    else free.push(image);
+  }
+  for (const [square, code] of Object.entries(next.pieces)) {
+    if (kept[square]) continue;
+    const index = free.findIndex((image) => image.dataset.code === code);
+    if (index >= 0) {
+      kept[square] = free.splice(index, 1)[0];
+      place(kept[square], square);
+    } else kept[square] = newPiece(code, square);
+  }
+  free.forEach((image) => image.remove());
+  pieces = kept;
+  for (const [name, square] of Object.entries(squares)) {
+    square.classList.toggle("last", next.last.includes(name));
+    square.classList.toggle("check", next.check === name);
+  }
+  statusLine.textContent = next.over ? `Game over: ${next.result}` : `${next.turn} to move`;
+  statusLine.dataset.turn = next.turn;
+  statusLine.dataset.over = next.over ? next.result : "";
+  document.getElementById("moves").textContent = next.moves;
+}
+
+function clear() {
+  selected = null;
+  document.querySelectorAll(".dot").forEach((dot) => dot.remove());
+  Object.values(squares).forEach((square) => square.classList.remove("selected"));
+  dialog.forEach((choice) => choice.remove());
+  dialog = [];
+}
+
+function click(name) {
+  if (!state || state.over || dialog.length) return clear();
+  if (selected) {
+    const found = state.legal.filter((move) => move.startsWith(selected + name));
+    if (found.length > 1) return choose(name);
+    if (found.length === 1) return send(found[0]);
+  }
+  clear();
+  const targets = new Set(state.legal.filter((m) => m.startsWith(name)).map((m) => m.slice(2, 4)));
+  if (!targets.size) return;
+  selected = name;
+  squares[name].classList.add("selected");
+  for (const target of targets) {
+    const dot = document.createElement("div");
+    dot.className = "dot";
+    place(dot, target);
+    board.append(dot);
+  }
+}
+
+// The promotion choices cover four squares, from the last rank towards the middle.
+function choose(target) {
+  const from = selected, white = target[1] === "8";
+  ["q", "n", "r", "b"].forEach((piece, step) => {
+    const choice = document.createElement("button");
+    const square = target[0] + (white ? 8 - step : 1 + step);
+    choice.className = "choice";
+    choice.innerHTML = `<img alt="${piece}" src="/pieces/${white ? "w" : "b"}${piece.toUpperCase()}.svg">`;
+    choice.addEventListener("click", () => send(from + target + piece));
+    place(choice, square);
+    board.append(choice);
+    dialog.push(choice);
+  });
+}
+
+async function send(move) {
+  clear();
+  await fetch("/move", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ move, ply: state.ply }),
+  });
+  await refresh();
+}
+
+async function refresh() {
+  try {
+    const next = await (await fetch("/state", { cache: "no-store" })).json();
+    if (!state || next.game !== state.game || next.ply !== state.ply || next.over !== state.over) {
+      clear();
+      draw(next);
+    }
+    state = next;
+  } catch {
+    statusLine.textContent = "The local server does not answer.";
+  }
+}
+
+(async function loop() {
+  await refresh();
+  setTimeout(loop, 120);
+})();
+</script>
+</body>
+</html>

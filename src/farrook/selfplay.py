@@ -1,6 +1,5 @@
 """Run batches of self-play games through the same capture-decide-play-verify loop as real play."""
 
-import csv
 import multiprocessing
 import random
 from collections import Counter
@@ -14,6 +13,7 @@ import chess.pgn
 from farrook.adapters import BoardAdapter, SelfPlayAdapter, SelfPlayTable
 from farrook.engine import MaiaModel, StockfishEvaluator
 from farrook.evaluation.analysis import deep_accuracy
+from farrook.gamelog import GameLog, decision_rows
 from farrook.policy import AgentSettings, Decision, Player, build_player
 from farrook.state import GameTracker, Observation, StateSyncError, Synchronizer
 
@@ -155,22 +155,7 @@ def play_game(
     while (outcome := table.outcome()) is None:
         color = table.board.turn
         before, decision = seats[color].take_turn()
-        for candidate in decision.candidates:
-            rows.append(
-                {
-                    "game": index,
-                    "ply": before.ply() + 1,
-                    "side": chess.COLOR_NAMES[color],
-                    "elo": settings[color].elo,
-                    "move": candidate.move.uci(),
-                    "probability": f"{candidate.probability:.5f}",
-                    "loss": "" if candidate.loss is None else f"{candidate.loss:.3f}",
-                    "style": "" if candidate.style is None else f"{candidate.style:.3f}",
-                    "weight": f"{candidate.weight:.5f}",
-                    "chosen": int(candidate.move == decision.move),
-                    "seconds": f"{decision.seconds:.3f}",
-                }
-            )
+        rows += decision_rows(index, before, decision, elo=settings[color].elo)
     termination = outcome.termination.name.lower()
     game = chess.pgn.Game.from_board(table.board)
     game.headers["Event"] = "FarRook self-play"
@@ -246,21 +231,11 @@ def play_games(config: SelfPlayConfig) -> Iterator[GameRecord]:
 
 def run_batch(config: SelfPlayConfig, out: Path) -> Iterator[tuple[GameRecord, Summary]]:
     """Play a batch, saving ``games.pgn`` and ``moves.csv``, and yield progress after each game."""
-    out.mkdir(parents=True, exist_ok=False)
     summary = Summary()
-    with (
-        (out / "games.pgn").open("w", encoding="utf-8") as pgn_file,
-        (out / "moves.csv").open("w", encoding="utf-8", newline="") as csv_file,
-    ):
-        writer: csv.DictWriter[str] | None = None
+    with GameLog(out) as log:
         for record in play_games(config):
-            print(record.pgn, end="\n\n", file=pgn_file, flush=True)
-            if writer is None and record.rows:
-                writer = csv.DictWriter(csv_file, list(record.rows[0]))
-                writer.writeheader()
-            if writer is not None:
-                writer.writerows(record.rows)
-            csv_file.flush()
+            log.add_game(record.pgn)
+            log.add_rows(record.rows)
             summary.games += 1
             summary.plies += record.plies
             summary.engine_restarts += record.engine_restarts

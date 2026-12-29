@@ -3,7 +3,7 @@
 import chess
 
 from farrook.adapters.base import MoveRejectedError
-from farrook.state import Observation
+from farrook.state import Observation, game_outcome
 
 
 class SelfPlayTable:
@@ -13,17 +13,8 @@ class SelfPlayTable:
         self.board = board.copy() if board is not None else chess.Board()
 
     def outcome(self) -> chess.Outcome | None:
-        """Return the result; threefold repetition and the fifty-move rule end the game at once.
-
-        ``chess.Board.outcome(claim_draw=True)`` is not used because it also ends games in which a
-        repetition is only possible on the next move.
-        """
-        outcome = self.board.outcome()
-        if outcome is None and self.board.is_repetition(3):
-            return chess.Outcome(chess.Termination.THREEFOLD_REPETITION, None)
-        if outcome is None and self.board.is_fifty_moves():
-            return chess.Outcome(chess.Termination.FIFTY_MOVES, None)
-        return outcome
+        """Return the result, or None while the game goes on."""
+        return game_outcome(self.board)
 
 
 class SelfPlayAdapter:
