@@ -30,6 +30,8 @@ from farrook.vision.themes import Image
 SOURCE = "https://github.com/ubica1/FarRook.ai"
 # The stage in which the user has to open the page named in the message.
 OPEN_PAGE = "open the game page"
+# After a lost connection the game goes on while the clock allows it.
+MOVE_ATTEMPTS = 20
 GREETING = (
     "Hi! I am FarRook, a chess program, not a person. My moves come from the Maia-3 network and "
     "are checked by Stockfish. Good luck!"
@@ -352,6 +354,7 @@ class LichessBot:
                     ),
                     outcome=natural_outcome,
                     reference=lambda: feed.board,
+                    max_attempts=MOVE_ATTEMPTS,
                 )
                 try:
                     agent.run()

@@ -122,16 +122,32 @@ These are generated pictures, not photographs or screenshots of every existing s
 
 ## Lichess
 
-One casual 5+3 game has been played so far, on 29 December 2026: [FarRook at 1500 against
-maia1](https://lichess.org/rJQlMD9u) (blitz rating 1398 at the time). It is too little for a rating estimate.
+Casual 5+3 games of FarRook at 1500 on 29 December 2026. A series of 20 was planned, but Lichess lets a bot play
+only 100 games a day against other bots, and maia1, maia5 and maia9 had reached that limit.
 
-- FarRook lost by checkmate after 55 half-moves. Its costliest move was 13...Nf6, about 50 points of winning
-  chances: 13...Nxe5 would have won a bishop. Maia-3 gave the move played a probability of 1.9%.
-- All 27 positions in which FarRook was to move were read correctly from the browser window. The reading was
-  compared with the Bot API before every move. No recovery and no repeated move was needed.
-- A position was accepted 0.64 s (median) after the API had reported it, at most 1.4 s after the first move.
-  This includes the delay of the page, its animation and the two equal readings. The first position took
-  2.3 s, because the page was still opening.
+| Game | Opponent (blitz rating) | Colour | Score | End |
+| --- | --- | --- | --- | --- |
+| [rJQlMD9u](https://lichess.org/rJQlMD9u) | maia1 (1398) | black | 0 | mate |
+| [9YMH0RvY](https://lichess.org/9YMH0RvY) | maia1 (1396) | white | 1 | mate |
+| [btqCig3M](https://lichess.org/btqCig3M) | maia5 (1451) | black | 0 | FarRook lost the connection and resigned |
+| [gd5Lfphh](https://lichess.org/gd5Lfphh) | maia1 (1394) | black | 1 | mate |
+| [jznTmNda](https://lichess.org/jznTmNda) | maia5 (1449) | white | 0 | mate |
+| [21Hj1rNY](https://lichess.org/21Hj1rNY) | maia1 (1382) | white | 1 | the opponent left the game |
+| [zPxHHPvn](https://lichess.org/zPxHHPvn) | maia5 (1447) | black | 1 | mate |
+| [o4hCEqpX](https://lichess.org/o4hCEqpX) | maia5 (1447) | white | 0 | mate |
+| [iWpm40WX](https://lichess.org/iWpm40WX) | maia5 (1447) | black | 0.5 | draw |
+
+- **Rating, first estimate:** 1425, with a 95% interval from 1172 to 1679, from the 7 games decided on the
+  board. With all 9 games: 1423 (1199 to 1648). The interval is too wide to compare it with the target of 1500.
+- **Reading:** no misread board in 266 positions in which FarRook was to move. Each was compared with the Bot
+  API before the move.
+- **Delay:** a position was accepted 0.68 s (median) after the API had reported it, 0.96 s at the 95th
+  percentile. This includes the page, its animation and two equal readings, but not the opening of the page.
+- **One technical failure:** in btqCig3M the API stream fell 13 s behind the page. The agent trusted the
+  stream and took back moves it had read correctly; the server refused its outdated move. Later the
+  connection broke, and the agent resigned a game it could have continued. Now it waits for a late stream
+  and keeps trying while the clock allows. These changes have only been tested on simulated failures.
+- In the drawn game FarRook's clock fell to 7 s, so long games can still end in time trouble.
 - An earlier challenge gave no game: the page was opened by hand after 32 s, and the opponent aborted.
 
 One computer, one browser and one board theme were used.

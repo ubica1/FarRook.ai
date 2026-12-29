@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - A Lichess game that cannot be continued is aborted or resigned instead of being abandoned.
 - The agent stops at once when the opponent ends the game.
+- A Lichess stream that falls behind the page no longer makes the agent take back moves it has read correctly.
+- After a lost connection the agent repeats requests that were never sent and keeps playing while its clock
+  allows, instead of resigning after three attempts.
 
 ## [0.6.0] - 2026-12-29
 

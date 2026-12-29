@@ -257,3 +257,36 @@ def test_a_misread_move_is_corrected_by_the_reference() -> None:
     assert agent.run() is not None
     assert agent.recoveries == 1
     assert agent.tracker.board.move_stack == board.board.move_stack
+
+
+def test_a_late_reference_does_not_take_moves_back() -> None:
+    board = FakeBoard(["e7e5", "b8c6"])
+    late = [2]
+
+    def reference() -> chess.Board:
+        """Hide the last two half-moves for a while after the first move, like a slow stream."""
+        copy = board.board.copy()
+        if len(copy.move_stack) == 2 and late[0]:
+            late[0] -= 1
+            copy.pop()
+            copy.pop()
+        return copy
+
+    def end_after_two(_: Status) -> None:
+        board.ended = len(board.sent) == 2
+
+    statuses: list[str] = []
+
+    def on_status(status: Status) -> None:
+        end_after_two(status)
+        statuses.append(status.stage)
+
+    control = Control()
+    control.sleep = lambda seconds: None  # type: ignore[method-assign]
+    agent = make_agent(
+        board, ["e2e4", "g1f3"], reference=reference, control=control, on_status=on_status
+    )
+    agent.run()
+    assert board.sent == ["e2e4", "g1f3"]
+    assert agent.recoveries == 0
+    assert "waiting for the reference" in statuses

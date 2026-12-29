@@ -142,6 +142,12 @@ class Control:
             self._stop.wait(min(left, 0.1))
 
 
+def _is_behind(reference: chess.Board, board: chess.Board) -> bool:
+    """Whether the reference has only the first moves of a game that ``board`` continues."""
+    known = len(reference.move_stack)
+    return known < len(board.move_stack) and board.move_stack[:known] == reference.move_stack
+
+
 class Agent:
     """Plays one game on a board it can only see and touch."""
 
@@ -250,6 +256,10 @@ class Agent:
         known = self.tracker.board.move_stack
         truth = self._reference()
         self.recoveries += 1
+        if _is_behind(truth, self.tracker.board):
+            # A late reference must not take back moves that were already seen.
+            self._report("recovered", message=reason)
+            return []
         self.tracker.reset(truth)
         self._report("recovered", message=reason)
         same = truth.move_stack[: len(known)] == known
@@ -260,6 +270,13 @@ class Agent:
         if self._reference is not None and self._reference().move_stack != board.move_stack:
             # The page and the stream can differ for a moment; a lasting difference is a misreading.
             self.control.sleep(1.0)
+            while _is_behind(self._reference(), board):
+                # The page is ahead: the connection is slow, or a move was imagined. The reference
+                # will tell, and until then no move can be sent safely.
+                if self._adapter.game_over():
+                    return
+                self._report("waiting for the reference")
+                self.control.sleep(self._poll)
             if self._reference().move_stack != board.move_stack:
                 self._recover("The board was read differently from the reference.")
                 return

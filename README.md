@@ -11,7 +11,7 @@ the result.
 
 > **Status: pre-alpha.** The agent plays with a chosen rating, accuracy and style, against itself or on a
 > local web board, which it reads from screenshots and controls with clicks. It has
-> also played its first casual game on Lichess, reading the board from the browser window (macOS only).
+> also played its first casual games on Lichess, reading the board from the browser window (macOS only).
 
 ## Quick start
 
@@ -140,6 +140,7 @@ print(seen.placement, seen.flipped, seen.min_confidence)
 | Target against measured accuracy | 2.5 points of mean error over 90 games |
 | Attacker against Positional | 2.4 times the pressure on the king, twice as many checks |
 | Boards read without a single mistake | 99.7% on known themes, 6.8% with new boards and piece sets |
+| Boards read from the screen on Lichess | No mistake in 266 positions of 9 games |
 | Thinking time | Predicts human times better than random pauses |
 
 How these numbers were obtained: [docs/evaluation.md](docs/evaluation.md).
@@ -166,7 +167,7 @@ Details are in [docs/architecture.md](docs/architecture.md).
 - [x] Stage 2: rating, accuracy and style control, move timing
 - [x] Stage 3: board recognition
 - [x] Stage 4: local web board and the full loop
-- [ ] Stage 5: Lichess bot (first casual game played; more games are needed for a rating estimate)
+- [ ] Stage 5: Lichess bot (first casual games played; more are needed for a useful rating estimate)
 - [ ] Stage 6: web panel (ready) and final evaluation (needs more Lichess games)
 
 ## Limitations

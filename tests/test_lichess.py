@@ -161,6 +161,21 @@ def test_only_safe_requests_are_repeated_after_a_lost_connection() -> None:
     assert count == 1
 
 
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout])
+def test_a_request_that_was_never_sent_is_repeated(error: type[httpx.TransportError]) -> None:
+    count = 0
+
+    def server(request: httpx.Request) -> httpx.Response:
+        nonlocal count
+        count += 1
+        if count < 3:
+            raise error("no route", request=request)
+        return httpx.Response(200, json={"ok": True})
+
+    client(server).move("game1", "e2e4")
+    assert count == 3
+
+
 def feed_with(api: LichessClient, *events: dict[str, object]) -> GameFeed:
     feed = GameFeed(api, "game1", "FarRook-ai")
     for event in events:

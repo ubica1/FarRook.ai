@@ -20,7 +20,7 @@ import httpx
 BASE_URL = "https://lichess.org"
 RATE_LIMIT_SECONDS = 60.0
 # Streams send an empty line every few seconds, so a longer silence means a lost connection.
-STREAM_TIMEOUT = 30.0
+STREAM_TIMEOUT = 15.0
 # How long an opponent may take to answer a challenge.
 CHALLENGE_SECONDS = 30.0
 
@@ -97,7 +97,7 @@ class LichessClient:
             for attempt in range(self._max_attempts):
                 try:
                     response = self._http.request(method, path, data=data)
-                except httpx.ConnectError:
+                except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
                     # Nothing was sent, so it is safe to repeat.
                     self._sleep(2.0**attempt)
                     continue
