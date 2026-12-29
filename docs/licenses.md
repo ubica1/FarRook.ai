@@ -12,7 +12,7 @@ FarRook.ai is licensed under **AGPL-3.0-or-later**.
 | [Stockfish](https://github.com/official-stockfish/Stockfish) | GPL-3.0 | Separate program driven over UCI, never redistributed here |
 | [PyTorch](https://github.com/pytorch/pytorch), [NumPy](https://github.com/numpy/numpy), [pydantic](https://github.com/pydantic/pydantic), [truststore](https://github.com/sethmlarson/truststore) | Permissive (see each project) | Imported libraries |
 | [OpenCV](https://github.com/opencv/opencv-python), [Playwright](https://github.com/microsoft/playwright-python) | Apache-2.0 (OpenCV wheels also contain LGPL-2.1 FFmpeg) | Imported libraries |
-| [FastAPI](https://github.com/fastapi/fastapi), [uvicorn](https://github.com/encode/uvicorn) | MIT, BSD-3-Clause | Imported libraries |
+| [FastAPI](https://github.com/fastapi/fastapi), [uvicorn](https://github.com/encode/uvicorn), [HTTPX](https://github.com/encode/httpx) | MIT, BSD-3-Clause, BSD-3-Clause | Imported libraries |
 | Chromium | BSD-3-Clause and others | Separate program, downloaded by Playwright |
 | [python-zstandard](https://github.com/indygreg/python-zstandard) | BSD-3-Clause | Development only: reads the Lichess dump |
 | [Lichess database](https://database.lichess.org/) | CC0 | Downloaded by the user for calibration and evaluation; only fitted coefficients are published |

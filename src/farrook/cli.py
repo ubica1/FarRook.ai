@@ -86,6 +86,20 @@ def _build_parser() -> argparse.ArgumentParser:
     play.add_argument("--nodes", type=_positive, default=100_000)
     play.add_argument("--seed", type=int, default=1)
     play.add_argument("--out", type=Path, help="new folder (default: runs/local-<time>)")
+    lichess = commands.add_parser(
+        "lichess",
+        help="accept challenges on Lichess with a BOT account (needs LICHESS_TOKEN)",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    lichess.add_argument("--elo", type=int, default=1500, help="agent rating")
+    lichess.add_argument("--preset", choices=PRESETS, default="human", help="agent preset")
+    lichess.add_argument("--accuracy", type=_accuracy, default="auto", help="0-100 or auto")
+    lichess.add_argument("--rated", action="store_true", help="also accept rated games")
+    lichess.add_argument("--games", type=_positive, help="stop after this many games")
+    lichess.add_argument("--model", choices=("maia3-5m", "maia3-23m"), default="maia3-5m")
+    lichess.add_argument("--nodes", type=_positive, default=100_000)
+    lichess.add_argument("--seed", type=int, default=1)
+    lichess.add_argument("--out", type=Path, help="new folder (default: runs/lichess-<time>)")
     return parser
 
 
@@ -158,6 +172,43 @@ def _play(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def _lichess(args: argparse.Namespace) -> int:
+    from farrook.adapters.lichess_api import LichessClient, LichessError, read_token
+    from farrook.lichessbot import BotConfig, BotResult, LichessBot
+    from farrook.paths import maia_weights_path, stockfish_path
+
+    settings = _settings(args.preset, args.elo, args.accuracy, args.model)
+    maia_weights_path(args.model)
+    stockfish_path()
+    out = args.out or Path("runs") / time.strftime("lichess-%Y%m%d-%H%M%S")
+
+    def show(result: BotResult) -> None:
+        print(
+            f"{result.game}: {result.color} against {result.opponent} "
+            f"({result.opponent_rating}), {result.status}, score {result.score}, "
+            f"{result.recoveries} recoveries" + (f"  {result.error}" if result.error else ""),
+            flush=True,
+        )
+
+    config = BotConfig(
+        settings=settings,
+        model=args.model,
+        nodes=args.nodes,
+        seed=args.seed,
+        rated=args.rated,
+        max_games=args.games,
+    )
+    try:
+        with LichessClient(read_token()) as client:
+            print("Waiting for challenges. Press Ctrl+C to stop.")
+            LichessBot(client, config, out, on_result=show).run()
+    except LichessError as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(f"Saved to {out}")
+    return 0
+
+
 def _selfplay(args: argparse.Namespace) -> int:
     # Imported here so that --help and --version stay fast.
     from farrook.paths import maia_weights_path, stockfish_path
@@ -202,7 +253,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the FarRook command line and return the process exit code."""
     parser = _build_parser()
     args = parser.parse_args(argv)
-    commands = {"selfplay": _selfplay, "play": _play}
+    commands = {"selfplay": _selfplay, "play": _play, "lichess": _lichess}
     if args.command not in commands:
         parser.print_help()
         return 0

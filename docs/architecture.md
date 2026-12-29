@@ -1,7 +1,8 @@
 # Architecture
 
 > **Implemented:** `engine`, `state`, `vision`, `policy`, `timing`, `evaluation`, the agent loop and
-> the `SelfPlay` and `LocalBoard` adapters.
+> the `SelfPlay` and `LocalBoard` adapters. The Lichess bot is written, but has been tested only
+> against a simulated server.
 > Everything else is a design; see the roadmap in the README.
 
 ```mermaid
@@ -129,6 +130,12 @@ Lichess.
 ## Lichess
 
 - The agent refuses to start unless the API reports the `BOT` title.
+- The position is read from the public game page, opened without an account. The page is never clicked;
+  moves go through the Bot API only.
+- A move is sent once. If the connection breaks while sending, the stream shows whether it arrived.
+- Only casual games with a clock of 2 to 30 minutes are accepted by default; `--rated` allows rated ones.
+- The bot introduces itself in the chat as a program and names Maia-3 and Stockfish.
+- Lichess does not end a game on the third repetition by itself, so the bot claims the draw.
 - Public game exports are delayed by 3 moves, so the Bot API stream is the reference for checking
   vision and for recovery.
 - Bots play challenge games only: no pools, tournaments or UltraBullet.

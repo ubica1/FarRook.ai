@@ -126,7 +126,7 @@ Details are in [docs/architecture.md](docs/architecture.md).
 - [x] Stage 2: rating, accuracy and style control, move timing
 - [x] Stage 3: board recognition
 - [x] Stage 4: local web board and the full loop
-- [ ] Stage 5: Lichess bot
+- [ ] Stage 5: Lichess bot (the code is written and tested on a simulated server; no real games yet)
 - [ ] Stage 6: web panel and final evaluation
 
 ## Limitations
