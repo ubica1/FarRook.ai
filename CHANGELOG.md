@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Added
 
 - `farrook lichess`: a bot for Lichess accounts with the BOT title. It has been tested only against a
@@ -65,7 +67,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - License changed from MIT to AGPL-3.0-or-later for compatibility with Maia-3 and python-chess.
 
-[Unreleased]: https://github.com/ubica1/FarRook.ai/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/ubica1/FarRook.ai/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/ubica1/FarRook.ai/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ubica1/FarRook.ai/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ubica1/FarRook.ai/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ubica1/FarRook.ai/compare/v0.2.0...v0.3.0
