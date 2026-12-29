@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `farrook lichess`: a bot for Lichess accounts with the BOT title. It has been tested only against a
+  simulated server and has not played on Lichess yet.
+- Rating estimate from games against opponents of known strength.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added
